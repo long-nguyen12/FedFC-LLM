@@ -8,6 +8,7 @@ data:
   veritas_root: datasets/veritas_export
   veritas_transcripts: cache/veritas_transcripts.json
   num_workers: 8
+  drop_test_duplicates: true
 
 model:
   name: Qwen/Qwen2.5-VL-7B-Instruct

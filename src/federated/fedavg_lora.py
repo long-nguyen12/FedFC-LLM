@@ -97,6 +97,21 @@ def client_names(cfg):
     return [cfg["kind"].removeprefix("local_")] if cfg["kind"].startswith("local_") else list(CLIENTS)
 
 
+def _normalized(text):
+    return " ".join(text.lower().split())
+
+
+def drop_test_duplicates(splits):
+    texts = {_normalized(record.claim) for record in splits["test"]}
+    videos = {path.name for record in splits["test"] for path in record.videos}
+
+    def keep(record):
+        return _normalized(record.claim) not in texts and not any(path.name in videos for path in record.videos)
+
+    return {name: records if name == "test" else [record for record in records if keep(record)]
+            for name, records in splits.items()}
+
+
 def load_clients(cfg, names):
     data, splits = cfg["data"], {}
     if "true" in names:
@@ -104,6 +119,8 @@ def load_clients(cfg, names):
     if "veritas" in names:
         transcripts = json.loads(Path(data["veritas_transcripts"]).read_text(encoding="utf-8"))
         splits["veritas"] = load_veritas(data["veritas_root"], transcripts)
+    if data.get("drop_test_duplicates", False):
+        splits = {name: drop_test_duplicates(value) for name, value in splits.items()}
     return splits
 
 
