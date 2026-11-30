@@ -11,7 +11,8 @@ Bộ nhớ ngữ cảnh rút gọn cho các phiên làm việc với Claude trê
   - 2026-11-30: laptop test runs were stopped (no LLM runs on the laptop from now on). The phase 2 code was committed as `582a90e`, `reviews/runs.md` was written, and `phase2` was fast-forwarded into `master` (06_history items 7–10).
   - 2026-11-30, later: all plans were approved; the explanation and interpretability code went onto branch `explain-interpret`, and the `*.md` files of plans and context are now tracked in git (06_history item 15).
   - 2026-11-30, later: the literature-based improvement plan was written and approved, and its code went onto branch `improve-model` (06_history items 16–17).
-  - 2026-11-30, last: `reviews/runs.md` was rewritten as one ordered runbook with step ids A1–F, and the artifact got Fig 3–7 (06_history item 18).
+  - 2026-11-30, later: `reviews/runs.md` was rewritten as one ordered runbook with step ids A1–F, and the artifact got Fig 3–7 (06_history item 18).
+  - 2026-11-30, last: a methodology report was written as a Claude Doc (06_history item 19); no code or plan changes.
 - **Trust level:** numbers were measured on local data in the session named. Code facts describe the working tree at that time; if a file's mtime is newer, re-check before editing.
 - **Update rule:**
   - Any session that changes code, plans or decisions updates the matching file here and the "Last updated" line.
@@ -56,5 +57,8 @@ FedFC-LLM (`C:\Users\hnguyen\Documents\PhD\Code\FedFC-LLM`, PhD project of Nguye
   - Fig 1 one claim, Fig 2 one FedAvg round, Fig 3 the laptop/server workflow, Fig 4 every run vs B2, Fig 5 where each step acts, Fig 6 the aggregation gap, Fig 7 the explanation pipeline, and the output-file table.
   - It follows `ef5dd10` and the runbook step ids; update it when either changes.
   - Its source file lives in a session scratchpad, not in the repo. A later session reads it by URL (Artifact `read`) before publishing to that URL.
+- Claude Doc "FedFC-LLM — Báo cáo phương pháp" (https://claude.ai/artifact/XHvLKY2WtWtP4dtLWAfcN9, private, 2026-11-30, Vietnamese).
+  - Problem and notation, architecture diagram, components with formulas, related work table (sources opened 2026-11-30), experimental protocol, I0–I4, risks, sources.
+  - It follows `a9817c3`. Edit it only through the Claude Docs connector (read, then update), never by publishing files to that URL.
 - `CLAUDE.md`: behavioural guidelines, copied from FedFC.
 - FedFC context for background only: `../FedFC/context_claude/`. Its rules for MOCHEG and MMCV do not apply here.

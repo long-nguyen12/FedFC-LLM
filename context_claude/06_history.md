@@ -96,3 +96,14 @@
       - new Fig 3 (laptop/server workflow), Fig 4 (every run vs B2, with its key and condition), Fig 5 (where each step acts on the claim path), Fig 6 (aggregation gap: the FedAvg cross terms give 0.22·(B₁−B₂)(A₁−A₂), zero under FFA-LoRA), Fig 7 (explanation pipeline);
       - Fig 4 replaced the run-kinds table.
     - Committed on `improve-model` when the user asked: "commit lên branch improve-model".
+19. (30/11) "bạn hãy đọc repo này và các nghiên cứu liên quan trên internet để tạo ra 1 báo cáo phương pháp cho tôi" → Claude Doc "FedFC-LLM — Báo cáo phương pháp" (README, Key documents). No code or plan changes.
+    - Web research inline (search + web-fetch page reads, no research subagents). New findings beyond `reviews/improvement_plan.md`:
+      - VeriTaS (ACL 2026): Intact claims are GPT-5.2 / Gemini 2.5 Pro rewrites of Compromised claims; property scores in [−1, 1], negative below −1/3; integrity = the worst of three sub-properties. So integrity is broader than "the claim describes the video", the wording of the I3a Veritas question. Item 20 qualifies this: 91% of the Compromised video claims fail on media contextualization, so the I3a wording fits most of them.
+      - TeViD (arXiv 2611.08651, Turkish video fact-checking, Qwen2.5-7B + LoRA r 16, first-token verdict): claim-only 0.721 vs full input 0.729 macro-F1 (McNemar p = 0.734).
+      - No federated fine-tuning of a video VLM for fact-checking was found. FedMLLM leaves video to future work; UniFLoW (ICML 2026) covers text, image, speech; the closest video case is federated LoRA on LLaVA-7B for violence detection (arXiv 2510.17651).
+      - Verified from full text: OpenFedLLM "no FL algorithm can guarantee the best performance in all scenarios"; FLASC "FFA-LoRA fails to improve over LoRA in both private and non-private settings".
+20. (30/11) "tôi đã đưa TRUE paper vào thư mục sota, bạn hãy đọc các nhãn của cả 2 datasets. Tôi tin tưởng dataset Veritas" →
+    - Read the TRUE paper (`sota/`, AAAI 2025) in full and the VeriTaS v2 label sections; audited the 5,141 labeled Veritas video claims with a scratch script (deleted). Results: 04_data_facts, "Label audit".
+    - The loader's TRUE mapping is the paper's own grouping. Veritas labels are near-unanimous and certain, so the user's trust is supported; the open risk is the confound (Intact ≈ rectified), not label noise (01_rules).
+    - The doc was updated: a label table in "Bài toán", the lead and the risk table reframed, a TRUE row for partial ratings, the TRUE-paper metrics (accuracy, True-class F1) under "Độ đo", and the sources.
+    - Proposed, not done: report TRUE results by original rating in B10, because 534 claims (18%) carry partial ratings.

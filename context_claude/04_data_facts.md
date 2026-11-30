@@ -113,3 +113,27 @@
 - **Duplicates vs test (loader splits):** TRUE: 21 train records (20 groups; 15 REFUTE, 6 SUPPORT) and 2 dev records (REFUTE). Veritas: `veritas:79367` (train, SUPPORT) shares a video with a test claim; no dev overlaps.
   - The uniform rule (same normalized text OR shared video) drops exactly these records: Veritas has no text duplicates with test.
   - Splits used by every run (flag on, 2026-11-30): TRUE 2,222 / 247 / 433, Veritas 4,343 / 333 / 464.
+
+## Label audit (2026-11-30; TRUE paper from `sota/`, VeriTaS paper v2, scratch script on local data)
+
+- **TRUE** (paper read in full: `sota/Pioneering Explainable Video Fact-Checking with a New Dataset and Multi-role.pdf`, AAAI 2025):
+  - Labels are Snopes ratings. Articles with ambiguous ratings such as "unproven" were excluded at collection.
+  - The paper's binary grouping is exactly the loader's: True = True, Mostly True, Correct Attribution (1,097); False = False, Miscaptioned, Mixture, Fake, Mostly False (1,828).
+  - The Fig. 2 caption gives False-side counts that sum to 1,813 (False 1,062, Miscaptioned 268, Mixture 305, Fake 52, Mostly False 126). The local data sum to 1,828 (False 1,071, Mixture 307, Miscaptioned 270, Mostly False 127, Fake 53). The totals agree.
+  - Partial ratings (Mixture, Mostly True, Mostly False): 534 claims (18.3%).
+  - Claims date from 2016–2024. The paper says videos are under 5 minutes, but 5 local mp4 are over 300 s.
+  - The paper reports that False claims are shorter and have lower entropy (Fig. 3a–b, p ≤ 1e-5): a text cue.
+  - Evaluation in the paper: binary, accuracy and precision / recall / F1 of the True class, on a 433-claim test set.
+    - 3MFact with web search (GPT-4o-mini + MiniCPM-V 2.6): accuracy 79.63%, True-class F1 78.85% (Table 5; Table 3 prints 73.85% for the same row, which does not match its P and R).
+    - Closed-book VLMs: MiniCPM-V 2.6 accuracy 62.73%, Video-LLaVA 44.11%.
+- **Veritas** (VeriTaS v2, https://arxiv.org/html/2601.08611v2, plus `claims.json`):
+  - Properties on [−1, 1]: (1) media authenticity, (2) media contextualization, (3) veracity, (4) context coverage, and (5) integrity = the worst of (2)–(4). Below −1/3 is a Negative decision; 0 is NEI. Evaluation stops early after a Negative decision at (2) or (3).
+  - Raters: GPT-5.2, Gemini 2.5 Pro, Claude Sonnet 4.5, Llama 4 Maverick, aggregated by mean; claims whose ratings spread by more than 1 are dropped. Human study (n = 204): integrity MSE 0.034, 3-bin accuracy 97.5%.
+  - Rectification (v2): about 32K Intact rewrites of Compromised claims (GPT-5.2, Gemini 2.5 Pro), keeping the media. A shareability check against stylistic shortcuts removed 23.1%; rewrites are re-rated and kept if integrity > 1/3; 17K kept; about 50% of the benchmark is rectified.
+  - Sec. 7 says rectified claims "may remain verbose or insufficiently natural", but App. F found no advantage on them for the evaluated (untrained) models.
+  - **Local, 5,141 labeled video claims** (loader rules):
+    - integrity = min(contextualization, veracity, context coverage) for all 5,141; the stored score equals the mean of the individual ratings for all.
+    - Certainty: |score| ≥ 0.9 for 4,178; 2/3 to 0.9 for 933; 1/3 to 2/3 for 30. So 99.4% are at least "rather certain".
+    - Raters on the compromising property: 4 for 5,121 claims, 3 for 20. All raters are on the label's side for 3,125 / 3,125 Compromised and 1,946 / 2,016 Intact (96.5%). Max spread 1.0, none above. Rater names are not exported.
+    - Compromising property of the Compromised claims: contextualization 2,852 (91.3%), veracity 264 (8.4%), context coverage 9 (0.3%).
+    - `validation_complete` and `passes_validation` are false for all 5,141, and `is_ambiguous` is null for all. `text_exposes_verdict` and `media_expose_verdict` are false for originals and null for rectified claims. The flags cannot be used as a filter in this export.

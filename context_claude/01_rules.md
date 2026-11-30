@@ -39,6 +39,7 @@
 - **Repo split:** the LLM track lives in this separate repo. FedFC (`../FedFC`, branch `privacy`) keeps the image paper (CrossTrans, MOCHEG + MMCV) unchanged.
 - **Datasets:** video only. Client 1 is TRUE, client 2 is Veritas. MOCHEG and MMCV are not used here.
 - **Veritas:** used as client 2 with its bias reported. The claim-text probe (0.777) is the floor, plus a video-shuffle test (P2.5).
+  - 2026-11-30, user: "Tôi tin tưởng dataset Veritas". Treat the Veritas labels as reliable; the label audit agrees (04_data_facts, "Label audit"). The risk to report is the confound (Intact claims are almost all rectified rewrites), not label noise.
 - **Model:** Qwen2.5-VL-7B-Instruct + LoRA, trained on the server A6000 48 GB. The weight download and `peft` install were approved together with this choice; the user does the server setup.
 - **Audio:** Veritas speech is transcribed with Whisper (`openai/whisper-large-v3-turbo`, chosen by Claude, downloaded to the laptop cache). TRUE uses its Deepgram transcripts.
 - **Frames:** policy deferred until the TRUE mp4 copy. The mp4 copy is now done (2026-11-29); the decision is open.
