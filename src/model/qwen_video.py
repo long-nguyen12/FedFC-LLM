@@ -9,6 +9,10 @@ from transformers.models.qwen2_vl.image_processing_qwen2_vl import smart_resize
 from transformers.video_utils import VideoMetadata
 
 QUESTION = "Is the claim accurate? Answer Yes or No."
+QUESTIONS = {
+    "true": "Is the claim true? Answer Yes or No.",
+    "veritas": "Does the claim accurately describe the video? Answer Yes or No.",
+}
 EMPTY_TRANSCRIPT = "(none)"
 EXPLANATION_PREFIX = "\nExplanation:"
 MIN_FRAMES = 4
@@ -31,9 +35,14 @@ def add_lora(model, lora, checkpointing):
         model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     config = LoraConfig(
         r=lora["r"], lora_alpha=lora["alpha"], lora_dropout=lora["dropout"], target_modules=LORA_TARGETS,
-        bias="none",
+        bias="none", use_rslora=lora.get("rslora", False), use_dora=lora.get("dora", False),
     )
-    return get_peft_model(model, config)
+    model = get_peft_model(model, config)
+    if lora.get("freeze_a", False):
+        for name, param in model.named_parameters():
+            if ".lora_A." in name:
+                param.requires_grad_(False)
+    return model
 
 
 def answer_ids(processor):
@@ -140,9 +149,13 @@ def chat(processor, videos, text):
     )
 
 
-def prompt(processor, record):
-    text = f"Transcript: {record.transcript or EMPTY_TRANSCRIPT}\nClaim: {record.claim}\n{QUESTION}"
+def prompt(processor, record, question=QUESTION):
+    text = f"Transcript: {record.transcript or EMPTY_TRANSCRIPT}\nClaim: {record.claim}\n{question}"
     return chat(processor, len(record.videos), text)
+
+
+def client_prompt(processor, record):
+    return prompt(processor, record, QUESTIONS[record.record_id.split(":")[0]])
 
 
 def encode(processor, text, frames, metadata, video):

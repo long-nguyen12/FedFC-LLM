@@ -12,7 +12,7 @@ from tqdm import tqdm
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from perceptual_llm import permuted  # noqa: E402
-from src.federated.fedavg_lora import load_run, write_json  # noqa: E402
+from src.federated.fedavg_lora import load_run, prompt_function, write_json  # noqa: E402
 from src.model.qwen_video import claim_loader, explain, judge  # noqa: E402
 
 SEED = 42
@@ -77,7 +77,8 @@ def train_grams(cfg):
 
 
 def generate(run, records, predicted, desc):
-    loader = claim_loader(run.processor, records, run.cfg["video"], run.cfg["data"]["num_workers"])
+    loader = claim_loader(run.processor, records, run.cfg["video"], run.cfg["data"]["num_workers"],
+                          prompt_function(run.cfg))
     texts = []
     for record, (inputs, _) in zip(records, tqdm(loader, desc=desc), strict=True):
         inputs = {key: value.to(run.device) for key, value in inputs.items()}

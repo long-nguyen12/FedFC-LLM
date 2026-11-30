@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import re
 import sys
 from collections import defaultdict
@@ -9,8 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from explain_llm import lcs  # noqa: E402
 from src.config import load_config  # noqa: E402
+from src.data.dedup import drop_test_duplicates  # noqa: E402
 from src.data.video_claims import load_true, load_veritas  # noqa: E402
-from src.federated.fedavg_lora import classification_metrics, write_json  # noqa: E402
+from src.federated.fedavg_lora import classification_metrics, label_dp, option, write_json  # noqa: E402
 
 MIN_GROUP = 30
 QUOTE_RECALL, QUOTE_WORDS, TOP = 0.6, 4, 3
@@ -41,7 +43,7 @@ def attributes(cfg):
     return values
 
 
-def groups(folder, split):
+def groups(folder, split, bias=None):
     values = attributes(load_config(folder / "config_used.yaml"))
     scores = json.loads((folder / f"scores_{split}.json").read_text(encoding="utf-8"))
     result = {}
@@ -65,7 +67,7 @@ def quotes(sentence, words):
     return len(parts) >= QUOTE_WORDS and lcs(parts, words) / len(parts) >= QUOTE_RECALL
 
 
-def faithfulness(folder, split):
+def faithfulness(folder, split, bias=None):
     explanations = json.loads((folder / f"explanations_{split}.json").read_text(encoding="utf-8"))
     occlusion = json.loads((folder / f"interpret_occlusion_{split}.json").read_text(encoding="utf-8"))
     result = {}
@@ -96,17 +98,74 @@ def faithfulness(folder, split):
     return result
 
 
-ANALYSES = {"groups": groups, "faithfulness": faithfulness}
+def client_splits(cfg):
+    splits = {"true": load_true(cfg["data"]["true_root"]),
+              "veritas": load_veritas(cfg["data"]["veritas_root"], defaultdict(str))}
+    if cfg["data"].get("drop_test_duplicates", False):
+        splits = {name: drop_test_duplicates(value) for name, value in splits.items()}
+    return splits
+
+
+def support_rates(cfg):
+    train = {name: data["train"] for name, data in client_splits(cfg).items()}
+    epsilon = cfg["privacy"]["label_dp"]["epsilon"]
+    if epsilon is not None:
+        train, _ = label_dp(train, epsilon, cfg["seed"])
+    return {name: sum(record.label for record in records) / len(records) for name, records in train.items()}
+
+
+def shifted(labels, margins, offset):
+    report = classification_metrics(labels, [int(margin - offset > 0) for margin in margins])
+    return {"macro_f1": report["macro_f1"], "accuracy": report["accuracy"], "offset": offset}
+
+
+def calibrate(folder, split, bias=None):
+    cfg = load_config(folder / "config_used.yaml")
+    scores = json.loads((folder / f"scores_{split}.json").read_text(encoding="utf-8"))
+    rates = support_rates(cfg)
+    path = folder / "interpret_content_free_dev.json"
+    free = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    result = {}
+    for name, rows in scores.items():
+        labels = [row["label"] for row in rows]
+        margins = [row["logit_yes"] - row["logit_no"] for row in rows]
+        result[name] = {"raw": shifted(labels, margins, 0.0),
+                        "logit_adjusted": shifted(labels, margins, math.log(rates[name] / (1 - rates[name])))}
+        if name in free:
+            result[name]["contextual"] = shifted(labels, margins, free[name]["margin"])
+    return result
+
+
+def conflict(folder, split, bias=None):
+    cfg = load_config(folder / "config_used.yaml")
+    path = bias or option(cfg, "debias", "bias_probs", None)
+    if path is None:
+        raise SystemExit("give --bias PATH: this run has no debias.bias_probs")
+    probs = json.loads(Path(path).read_text(encoding="utf-8"))["probs"]
+    scores = json.loads((folder / f"scores_{split}.json").read_text(encoding="utf-8"))
+    result = {}
+    for name, rows in scores.items():
+        hard = [row for row in rows if int(probs[row["record_id"]][1] > probs[row["record_id"]][0]) != row["label"]]
+        report = classification_metrics([row["label"] for row in hard],
+                                        [int(row["logit_yes"] > row["logit_no"]) for row in hard]) if hard else None
+        result[name] = {"claims": len(rows), "bias_conflicting": len(hard),
+                        "macro_f1": report["macro_f1"] if report else None,
+                        "accuracy": report["accuracy"] if report else None}
+    return result
+
+
+ANALYSES = {"groups": groups, "faithfulness": faithfulness, "calibrate": calibrate, "conflict": conflict}
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Laptop analyses of copied run outputs (IN3, EG4 faithfulness)")
+    parser = argparse.ArgumentParser(description="Laptop analyses of copied run outputs (IN3, EG4, I1, I2)")
     parser.add_argument("analysis", choices=list(ANALYSES))
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--split", choices=("dev", "test"), default="dev")
+    parser.add_argument("--bias", type=Path)
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
-    result = ANALYSES[args.analysis](args.run, args.split)
+    result = ANALYSES[args.analysis](args.run, args.split, args.bias)
     write_json(args.run / f"analysis_{args.analysis}_{args.split}.json", result)
     print(json.dumps(result, indent=2))
 

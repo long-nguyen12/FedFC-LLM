@@ -24,6 +24,21 @@ lora:
   r: 16
   alpha: 32
   dropout: 0.05
+  freeze_a: false
+  rslora: false
+  dora: false
+
+fl:
+  algorithm: fedavg
+  prox_mu: 0.01
+  weighting: sample
+
+prompt:
+  per_client: false
+
+debias:
+  method: none
+  bias_probs: null
 
 training:
   rounds: 10

@@ -12,8 +12,11 @@ from safetensors.torch import load_file
 from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.federated.fedavg_lora import evaluate, load_lora, load_run, lora_inner, write_json  # noqa: E402
-from src.model.qwen_video import answer_logits, encode, prompt, read_video  # noqa: E402
+from src.data.video_claims import VideoClaim  # noqa: E402
+from src.federated.fedavg_lora import (  # noqa: E402
+    evaluate, load_lora, load_run, lora_inner, lora_scale, prompt_function, write_json,
+)
+from src.model.qwen_video import answer_logits, encode, read_video  # noqa: E402
 
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 MODALITIES = ("video", "transcript", "claim")
@@ -55,8 +58,14 @@ def margin(run, inputs):
 
 
 def encoded(run, record, frames, metadata):
-    inputs = encode(run.processor, prompt(run.processor, record), frames, metadata, run.cfg["video"])
+    inputs = encode(run.processor, prompt_function(run.cfg)(run.processor, record), frames, metadata, run.cfg["video"])
     return {key: value.to(run.device) for key, value in inputs.items()}
+
+
+@torch.inference_mode()
+def content_free(run, split):
+    return {name: {"margin": margin(run, encoded(run, VideoClaim(f"{name}:content-free", "N/A", 0, ""), [], []))}
+            for name in run.names}
 
 
 def occlude(run, record):
@@ -167,6 +176,8 @@ def lora(run, split):
     if run.selected is None:
         raise SystemExit("this run has no LoRA adapter")
     state = load_file(run.folder / "adapters" / f"round_{run.selected:02d}.safetensors")
+    frozen = (load_file(run.folder / "adapters" / "frozen_a.safetensors")
+              if run.cfg["lora"].get("freeze_a", False) else {})
     reference = json.loads((run.folder / f"metrics_{split}.json").read_text(encoding="utf-8"))["clients"]
     ablated, all_off = {}, {}
     for group in GROUPS:
@@ -182,11 +193,12 @@ def lora(run, split):
             if group == "all":
                 all_off[name] = scores
     load_lora(run.model, state)
-    return {"norms": lora_norms(state, run.cfg["lora"]["alpha"] / run.cfg["lora"]["r"]),
-            "ablation": ablated, "all_off_scores": all_off}
+    return {"norms": lora_norms({**frozen, **state}, lora_scale(run.cfg)), "ablation": ablated,
+            "all_off_scores": all_off}
 
 
-ANALYSES = {"check": check, "occlusion": occlusion, "ablation": ablation, "lora": lora}
+ANALYSES = {"check": check, "occlusion": occlusion, "ablation": ablation, "lora": lora,
+            "content_free": content_free}
 
 
 def interpret(folder, split, analysis):
