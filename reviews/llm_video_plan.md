@@ -3,7 +3,8 @@
 - **Ngày:** 29/11/2026.
 - **Repo:** `FedFC-LLM`, nằm cạnh `FedFC`. Repo này được tách khỏi FedFC ngày 29/11; lúc đầu là nhánh `llm-video`, nhánh đó đã xoá. Bài hiện tại (CrossTrans, MOCHEG + MMCV) ở `FedFC`, nhánh `privacy`, giữ nguyên.
 - **Mục tiêu:** finetune một VLM bằng LoRA theo kiểu federated trên hai bộ fact-checking video. Repo này không dùng MOCHEG và MMCV.
-- **Sinh lời giải thích và interpretability:** kế hoạch riêng ở `reviews/explanation_plan.md` (30/11). Phần A (sinh lời giải thích) đã được duyệt. Một phần code của phần B phải xong trước P2.4.
+- **Sinh lời giải thích và interpretability:** kế hoạch riêng ở `reviews/explanation_plan.md` (30/11), đã duyệt và đã có code.
+- **Cải thiện model:** kế hoạch riêng ở `reviews/improvement_plan.md` (30/11), dựa trên các nghiên cứu về fine-tune LLM theo kiểu federated. Đang chờ duyệt. Bước I0 phải code trước P2.4.
 
 ## Quyết định của bạn (29/11)
 

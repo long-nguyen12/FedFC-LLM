@@ -65,3 +65,14 @@
     - `.gitignore` now tracks `CLAUDE.md`, `reviews/*.md` and `context_claude/*.md`;
     - runs.md got the new steps 9–12; laptop checks were static and pure-logic only.
     - Mid-task, the user added: after this, read the literature on federated LLM fine-tuning and plan improvements (item 16).
+16. (30/11) "sau khi thực hiện xong, bạn hãy đọc các nghiên cứu liên quan đến finetune LLM cho Federated Learning và lên kế hoạch cho các bước improve model hiện tại" →
+    - web search only, with generic queries, run inline (no subagents);
+    - `reviews/improvement_plan.md`, with a literature table and sources.
+    - Key findings:
+      - FedAvg-on-LoRA aggregation error (FFA-LoRA, FLoRA, FedEx-LoRA, LoRA-FAIR, FRLoRA, FedSA-LoRA), with contrary evidence from FLASC;
+      - no single best FL algorithm (OpenFedLLM);
+      - prompts help with modality heterogeneity (FedMLLM);
+      - no federated video-LLM fine-tuning work was found;
+      - claim-only bias (Schuster 2019) with PoE debiasing (Clark 2019, Utama 2020);
+      - calibration (Zhao 2021) and logit adjustment (Menon 2021).
+    - The plan respects the FedFC scope (FedAvg/FedProx/FedAdam only), so out-of-scope methods are listed under I5 only. Plan only; no code.

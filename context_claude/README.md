@@ -46,7 +46,8 @@ FedFC-LLM (`C:\Users\hnguyen\Documents\PhD\Code\FedFC-LLM`, PhD project of Nguye
   - Phase 2: P2.0 frames, P2.1 server, P2.2 zero-shot, P2.3 federated LoRA code, P2.4 main run, P2.5 video-use test, P2.6 centralized/local, P2.7 label DP.
   - Open decisions.
 - `reviews/runs.md` (2026-11-30, Vietnamese): the server commands, as plain `python` lines with expected outputs, in order (S1–S6 of the plan).
-- `reviews/explanation_plan.md` (2026-11-30, Vietnamese): part A, explanation generation EG0–EG6 (approved); part B, interpretability IN0–IN5 (decisions open); a joint run order. Plan only; no code yet.
+- `reviews/explanation_plan.md` (2026-11-30, Vietnamese): part A, explanation generation EG0–EG6, and part B, interpretability IN0–IN5. Approved; code on branch `explain-interpret`; a status table per step.
+- `reviews/improvement_plan.md` (2026-11-30, Vietnamese): literature on federated LLM fine-tuning (with sources) and improvement steps I0–I5. Waiting for approval.
 - Artifact "Luồng xử lý FedFC-LLM" (https://claude.ai/artifact/HPgdtvHmka8q1kMMPbcAmY, private, 2026-11-30): input → processing → output diagram of one claim, one FedAvg round, the run kinds and the output files. It follows commit `582a90e`; update it if the method changes.
 - `CLAUDE.md`: behavioural guidelines, copied from FedFC.
 - FedFC context for background only: `../FedFC/context_claude/`. Its rules for MOCHEG and MMCV do not apply here.

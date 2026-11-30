@@ -23,8 +23,15 @@
 2. **Claude:** check the transcripts (5,886 keys; zlib ratio > 2.4 share) and the profile/check outputs; update the GPU-hour columns of P2.0.
 3. **User:** runs 1–7 (run 2 with `interpretability.update_conflict=true`), then steps 9–11. Copy results back after each.
 4. **Claude:** read the results; run `scripts/analyze_llm.py` (step 12); update the plans and context.
-5. **In progress (user request 2026-11-30):** read the literature on federated fine-tuning of LLMs and plan improvements to the current model.
+5. **Improvement plan written (2026-11-30): `reviews/improvement_plan.md`, waiting for approval.**
+   - I0: log the FedAvg-on-LoRA aggregation gap. It must be coded before P2.4.
+   - I1: post-hoc calibration (contextual calibration for zero-shot; logit adjustment with τ = 1).
+   - I2: product-of-experts debiasing with a local, cross-fitted claim-only bias model. This is the main proposal.
+   - I3a: a per-client question.
+   - Conditional: I3b FedProx, I3c uniform weights, I4a FFA-LoRA, I4b rsLoRA/DoRA.
+   - I5 needs a scope decision: vision LoRA, retrieval, algorithms outside FedAvg/FedProx/FedAdam.
 
 ## Open user decisions
 
+- The improvement plan (its decisions 1–4).
 - Whether to merge `explain-interpret` into `master`, and whether to add a remote.
