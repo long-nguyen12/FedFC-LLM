@@ -186,6 +186,10 @@ def local_epoch(model, processor, records, cfg, key, answers, device, desc, tail
     return stats
 
 
+def lora_inner(first_b, first_a, second_b, second_a):
+    return torch.trace((first_b.T @ second_b) @ (second_a @ first_a.T)).item()
+
+
 def update_conflict(start, states, names, scale):
     sums = {}
     for prefix in sorted({key.split(".lora_")[0] for key in start}):
@@ -194,7 +198,7 @@ def update_conflict(start, states, names, scale):
         b = [state[f"{prefix}.lora_B.default.weight"].double() for state in (start, *states)]
 
         def inner(i, j):
-            return torch.trace((b[i].T @ b[j]) @ (a[j] @ a[i].T)).item()
+            return lora_inner(b[i], a[i], b[j], a[j])
 
         dot = inner(1, 2) - inner(1, 0) - inner(0, 2) + inner(0, 0)
         norms = [inner(k, k) - 2 * inner(k, 0) + inner(0, 0) for k in (1, 2)]

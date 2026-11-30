@@ -70,15 +70,29 @@ def explanation_loss(model, inputs, answers, label, tail, weight):
 
 
 @torch.inference_mode()
-def explain(model, processor, inputs, answer, max_tokens):
+def generate_text(model, processor, inputs, max_tokens, prefix=()):
     tokenizer = processor.tokenizer
     ends = [tokenizer.convert_tokens_to_ids(token) for token in ("<|im_end|>", "<|endoftext|>")]
-    extended = _extend(inputs, [answer, *tokenizer.encode(EXPLANATION_PREFIX, add_special_tokens=False)])
+    extended = _extend(inputs, list(prefix)) if prefix else inputs
     output = model.generate(
         **extended, max_new_tokens=max_tokens, do_sample=False, repetition_penalty=1.0, temperature=None,
         top_p=None, top_k=None, eos_token_id=ends, pad_token_id=ends[0],
     )
     return tokenizer.decode(output[0, extended["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+
+
+def explain(model, processor, inputs, answer, max_tokens):
+    prefix = [answer, *processor.tokenizer.encode(EXPLANATION_PREFIX, add_special_tokens=False)]
+    return generate_text(model, processor, inputs, max_tokens, prefix)
+
+
+@torch.inference_mode()
+def judge(model, processor, answers, device, claim, text):
+    inputs = processor(text=[chat(processor, 0, f"Claim: {claim}\nExplanation: {text}\n{QUESTION}")],
+                       return_tensors="pt")
+    inputs = {key: value.to(device) for key, value in inputs.items()}
+    logit_no, logit_yes = answer_logits(model, inputs, answers)[0].tolist()
+    return int(logit_yes > logit_no)
 
 
 def frame_count(total, rate, fps, max_frames):
@@ -118,12 +132,25 @@ def read_video(path, video):
     return array, metadata
 
 
-def prompt(processor, record):
-    content = [{"type": "video"} for _ in record.videos]
-    text = f"Transcript: {record.transcript or EMPTY_TRANSCRIPT}\nClaim: {record.claim}\n{QUESTION}"
+def chat(processor, videos, text):
+    content = [{"type": "video"} for _ in range(videos)]
     content.append({"type": "text", "text": text})
     return processor.apply_chat_template(
         [{"role": "user", "content": content}], add_generation_prompt=True, tokenize=False
+    )
+
+
+def prompt(processor, record):
+    text = f"Transcript: {record.transcript or EMPTY_TRANSCRIPT}\nClaim: {record.claim}\n{QUESTION}"
+    return chat(processor, len(record.videos), text)
+
+
+def encode(processor, text, frames, metadata, video):
+    if not frames:
+        return processor(text=[text], return_tensors="pt")
+    return processor(
+        text=[text], videos=list(frames), video_metadata=list(metadata), do_sample_frames=False,
+        size={"shortest_edge": video["min_pixels"], "longest_edge": video["max_pixels"]}, return_tensors="pt",
     )
 
 
@@ -141,23 +168,20 @@ def claim_tokens(processor, record, video):
 
 
 class ClaimInputs(torch.utils.data.Dataset):
-    def __init__(self, processor, records, video):
-        self.processor, self.records, self.video = processor, records, video
+    def __init__(self, processor, records, video, text=prompt):
+        self.processor, self.records, self.video, self.text = processor, records, video, text
 
     def __len__(self):
         return len(self.records)
 
     def __getitem__(self, index):
         record = self.records[index]
-        frames, metadata = zip(*(read_video(path, self.video) for path in record.videos))
-        inputs = self.processor(
-            text=[prompt(self.processor, record)], videos=list(frames), video_metadata=list(metadata),
-            do_sample_frames=False, size={"shortest_edge": self.video["min_pixels"],
-                                          "longest_edge": self.video["max_pixels"]},
-            return_tensors="pt",
-        )
+        pairs = [read_video(path, self.video) for path in record.videos]
+        inputs = encode(self.processor, self.text(self.processor, record), [frames for frames, _ in pairs],
+                        [metadata for _, metadata in pairs], self.video)
         return dict(inputs), record.label
 
 
-def claim_loader(processor, records, video, workers):
-    return torch.utils.data.DataLoader(ClaimInputs(processor, records, video), batch_size=None, num_workers=workers)
+def claim_loader(processor, records, video, workers, text=prompt):
+    return torch.utils.data.DataLoader(ClaimInputs(processor, records, video, text), batch_size=None,
+                                       num_workers=workers)

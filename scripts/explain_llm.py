@@ -7,14 +7,13 @@ import statistics
 import sys
 from pathlib import Path
 
-import torch
 from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from perceptual_llm import permuted  # noqa: E402
 from src.federated.fedavg_lora import load_run, write_json  # noqa: E402
-from src.model.qwen_video import QUESTION, answer_logits, claim_loader, explain  # noqa: E402
+from src.model.qwen_video import claim_loader, explain, judge  # noqa: E402
 
 SEED = 42
 GRAM = 8
@@ -25,8 +24,7 @@ OUTSIDE = re.compile(
 )
 
 
-def rouge_l(first, second):
-    x, y = first.lower().split(), second.lower().split()
+def lcs(x, y):
     row = [0] * (len(y) + 1)
     for word in x:
         diagonal = 0
@@ -34,9 +32,15 @@ def rouge_l(first, second):
             above = row[j]
             row[j] = diagonal + 1 if word == y[j - 1] else max(above, row[j - 1])
             diagonal = above
-    if not row[-1]:
+    return row[-1]
+
+
+def rouge_l(first, second):
+    x, y = first.lower().split(), second.lower().split()
+    common = lcs(x, y)
+    if not common:
         return 0.0
-    precision, recall = row[-1] / len(x), row[-1] / len(y)
+    precision, recall = common / len(x), common / len(y)
     return 2 * precision * recall / (precision + recall)
 
 
@@ -82,20 +86,11 @@ def generate(run, records, predicted, desc):
     return texts
 
 
-@torch.inference_mode()
 def consistent(run, records, texts, predicted):
     base = run.model.disable_adapter() if run.selected is not None else contextlib.nullcontext()
-    agree = []
     with base:
-        for record, text in zip(records, texts, strict=True):
-            content = [{"type": "text", "text": f"Claim: {record.claim}\nExplanation: {text}\n{QUESTION}"}]
-            prompt = run.processor.apply_chat_template([{"role": "user", "content": content}],
-                                                       add_generation_prompt=True, tokenize=False)
-            inputs = run.processor(text=[prompt], return_tensors="pt")
-            inputs = {key: value.to(run.device) for key, value in inputs.items()}
-            logit_no, logit_yes = answer_logits(run.model, inputs, run.answers)[0].tolist()
-            agree.append(int(logit_yes > logit_no) == predicted[record.record_id])
-    return agree
+        return [judge(run.model, run.processor, run.answers, run.device, record.claim, text)
+                == predicted[record.record_id] for record, text in zip(records, texts, strict=True)]
 
 
 def mean(values):
