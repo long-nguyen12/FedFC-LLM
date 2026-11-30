@@ -1,10 +1,11 @@
 # Status (2026-11-30)
 
-- **Repo branches** (none merged; remote `origin` on GitHub has only `improve-model`):
+- **Repo branches** (none merged; remote `origin` on GitHub has `master` and `improve-model`):
 
   | Branch | Content |
   |---|---|
-  | `master` | `582a90e`, phase 2 training code |
+  | `master` | `752a2d1`, one empty orphan commit (main branch, user 30/11) |
+  | `phase2` | `582a90e`, phase 2 training code (the old `master`) |
   | `explain-interpret` | explanation and interpretability code, test-duplicate filter, tracked `*.md`; up to `b72c9d9` (improvement plan text) |
   | `improve-model` | from `explain-interpret`; commit `ef5dd10` has the improvement-plan code (I0–I4); later commits are docs only (plans, runbook, context); HEAD is here |
 
@@ -30,4 +31,5 @@
 
 ## Open user decisions
 
-- User asked (30/11) for an empty `master` as the main branch; how (orphan vs rewritten history, push or not) is being asked (06_history item 23).
+- Whether and when to merge `improve-model` into the empty orphan `master` (local merge with `--allow-unrelated-histories`; GitHub PRs between them are impossible).
+- GitHub default branch: the user switches it to `master` in Settings (no `gh` here).

@@ -13,7 +13,8 @@ Bộ nhớ ngữ cảnh rút gọn cho các phiên làm việc với Claude trê
   - 2026-11-30, later: the literature-based improvement plan was written and approved, and its code went onto branch `improve-model` (06_history items 16–17).
   - 2026-11-30, later: `reviews/runs.md` was rewritten as one ordered runbook with step ids A1–F, and the artifact got Fig 3–7 (06_history item 18).
   - 2026-11-30, later: a methodology report was written as a Claude Doc (06_history item 19); no code or plan changes.
-  - 2026-11-30, last: the runbook got the server path `/home/jovyan/work/FedFC-LLM`; A2 now fetches into the existing folder instead of cloning (06_history item 21).
+  - 2026-11-30, later: the runbook got the server path `/home/jovyan/work/FedFC-LLM`; A2 now fetches into the existing folder instead of cloning (06_history item 21). Veritas lives in `datasets/veritas` on both machines; Whisper skips invalid audio packets (item 22).
+  - 2026-11-30, last: `master` is now an empty orphan commit `752a2d1` (main branch); `master` and `improve-model` pushed to GitHub `origin` (item 23).
 - **Trust level:** numbers were measured on local data in the session named. Code facts describe the working tree at that time; if a file's mtime is newer, re-check before editing.
 - **Update rule:**
   - Any session that changes code, plans or decisions updates the matching file here and the "Last updated" line.
