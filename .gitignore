@@ -61,3 +61,7 @@ secrets*
 docs/
 
 *.md
+# Plans, run commands and session context are tracked (user decision 2026-11-30)
+!/CLAUDE.md
+!/reviews/*.md
+!/context_claude/*.md
