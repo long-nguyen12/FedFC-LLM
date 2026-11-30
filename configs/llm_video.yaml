@@ -36,3 +36,11 @@ training:
 privacy:
   label_dp:
     epsilon: null
+
+explanation:
+  weight: 0.0
+  max_tokens: 128
+  targets: null
+
+interpretability:
+  update_conflict: false
