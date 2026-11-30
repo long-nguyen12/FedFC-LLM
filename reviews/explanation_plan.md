@@ -5,21 +5,21 @@
 
   | Bước | Code | Kiểm trên laptop (không chạy LLM) | Lệnh trên server |
   |---|---|---|---|
-  | EG0 | `qwen_video.py`, `fedavg_lora.py`, `explain_llm.py` | kiểm tĩnh; loss căn đúng vị trí (model giả) | `runs.md` 5b |
-  | EG1 | `explain_llm.py` | ROUGE-L tính tay | `runs.md` 9 |
-  | EG2 | `explanation_targets.py` | kiểm tĩnh | `runs.md` 10 |
-  | EG3 | chỉ đổi config (`explanation.weight=0.5`, `explanation.targets`) | – | `runs.md` 10 |
-  | EG4 | `explain_llm.py`; dòng "Trung thực": `analyze_llm.py faithfulness` | `faithfulness` đúng trên JSON giả | `runs.md` 9, 10, 12 |
+  | EG0 | `qwen_video.py`, `fedavg_lora.py`, `explain_llm.py` | kiểm tĩnh; loss căn đúng vị trí (model giả) | `runs.md` A8 |
+  | EG1 | `explain_llm.py` | ROUGE-L tính tay | `runs.md` B9, D1 |
+  | EG2 | `explanation_targets.py` | kiểm tĩnh | `runs.md` C3 |
+  | EG3 | chỉ đổi config (`explanation.weight=0.5`, `explanation.targets`) | – | `runs.md` C4 |
+  | EG4 | `explain_llm.py`; dòng "Trung thực": `analyze_llm.py faithfulness` | `faithfulness` đúng trên JSON giả | `runs.md` B9, C4, B10 (laptop) |
   | EG5 | chưa có (bảng cho người chấm, chỉ cần ở cuối) | – | – |
-  | IN0 | `interpret_llm.py --analysis check` | kiểm tĩnh | `runs.md` 9 |
-  | IN1 | `interpret_llm.py --analysis occlusion` | tách câu đúng | `runs.md` 9 |
-  | IN2 | `interpret_llm.py --analysis ablation` | kiểm tĩnh | `runs.md` 9 |
-  | IN3 | `analyze_llm.py groups` | chạy đúng trên 40 record dev thật | `runs.md` 12 (laptop) |
-  | IN4a–b | `interpret_llm.py --analysis lora` | độ lớn khớp cách tính trực tiếp; chia nhóm đúng | `runs.md` 9 |
-  | IN4c | `fedavg_lora.update_conflict` | cosine khớp cách tính trực tiếp (lệch 1,1·10⁻¹⁶) | run 2 có cờ |
+  | IN0 | `interpret_llm.py --analysis check` | kiểm tĩnh | `runs.md` B4 |
+  | IN1 | `interpret_llm.py --analysis occlusion` | tách câu đúng | `runs.md` B6 |
+  | IN2 | `interpret_llm.py --analysis ablation` | kiểm tĩnh | `runs.md` B5 |
+  | IN3 | `analyze_llm.py groups` | chạy đúng trên 40 record dev thật | `runs.md` B10 (laptop) |
+  | IN4a–b | `interpret_llm.py --analysis lora` | độ lớn khớp cách tính trực tiếp; chia nhóm đúng | `runs.md` B7 |
+  | IN4c | `fedavg_lora.update_conflict` | cosine khớp cách tính trực tiếp (lệch 1,1·10⁻¹⁶) | `runs.md` B2 (có cờ) |
   | IN5 | chưa có (tuỳ chọn, làm sau cùng) | – | – |
 
-  - Bước kiểm trên server, `scripts/check_llm.py` (bước 5b, 13 dòng `PASS`), chạy mọi phần trên vài claim thật và chưa chạy.
+  - Bước kiểm trên server, `scripts/check_llm.py` (bước A8 trong `reviews/runs.md`, 13 dòng `PASS`), chạy mọi phần trên vài claim thật và chưa chạy.
   - **IN1 che frame bằng cách đặt các hàng `pixel_values_videos` của cặp frame đó về 0**, thay vì xử lý lại frame. Hai cách tương đương, vì giá trị 0 sau chuẩn hoá chính là màu trung bình của CLIP. `check_llm.py` kiểm điều này trên claim thật.
   - **Đóng góp ở IN1 cộng dồn theo số đơn vị:** claim dài có nhiều từ hơn, nên phần đóng góp của claim lớn hơn. Vì vậy IN1 báo cả tỉ lệ đóng góp lẫn đóng góp lớn nhất của một đơn vị trong từng loại input.
 - **Hai phần:**
@@ -103,7 +103,7 @@ Làm theo ba bước, và có thể dừng sau bước đầu:
     - pyflakes, compileall;
     - kiểm công thức bằng một model giả, không có LLM: loss căn đúng vị trí, tức bằng 0 khi logit dự đoán đúng token kế tiếp, còn bản lệch một vị trí cho loss lời giải thích bằng 20; tổng loss = đáp án + λ × lời giải thích;
     - ROUGE-L đúng giá trị tính tay.
-  - **Server, chưa chạy:** `scripts/check_llm.py` (bước 5b trong `reviews/runs.md`). Với `weight=0` cùng một file target, adapter phải giống hệt từng bit run không có target. Còn `weight=0,5` phải làm đổi adapter và ghi loss lời giải thích.
+  - **Server, chưa chạy:** `scripts/check_llm.py` (bước A8 trong `reviews/runs.md`). Với `weight=0` cùng một file target, adapter phải giống hệt từng bit run không có target. Còn `weight=0,5` phải làm đổi adapter và ghi loss lời giải thích.
   - Với `weight=0`, code chạy đúng các lệnh cũ theo đúng thứ tự, nên kết quả giống code ở commit `582a90e`.
 - **Tiêu chí đạt:** `check_llm.py` in 7 dòng `PASS`.
 - **Chưa làm ở bước này:** dòng "học thuộc" của EG4 chỉ tính được khi đã có target của EG2; dòng "trung thực" cần kết quả của IN1.
@@ -340,7 +340,7 @@ Làm theo ba bước, và có thể dừng sau bước đầu:
 1. **Code, trên laptop, chỉ kiểm tĩnh:** EG0, IN0 và IN4c. Phải xong **trước P2.4**, vì IN4c cần có trong run chính.
 2. **Server:**
    - kiểm fingerprint cho EG0 và IN4c;
-   - S1–S5 trong `reviews/runs.md`;
+   - phần A trong `reviews/runs.md`;
    - P2.2 và P2.4 (bật `interpretability.update_conflict=true`), rồi P2.5.
 3. IN2, IN3, IN1 và IN4a–b, trên model P2.4 và P2.2: khoảng 8 giờ.
 4. EG1: khoảng 3 giờ.

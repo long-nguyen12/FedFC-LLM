@@ -1,7 +1,7 @@
 # FedFC-LLM: kế hoạch cải thiện model, dựa trên các nghiên cứu về fine-tune LLM theo kiểu federated
 
 - **Ngày:** 30/11/2026.
-- **Trạng thái:** bạn duyệt ngày 30/11. Code nằm trên branch `improve-model` (commit `ef5dd10`); lệnh chạy ở `reviews/runs.md`, bước 5c và 13–16.
+- **Trạng thái:** bạn duyệt ngày 30/11. Code nằm trên branch `improve-model` (commit `ef5dd10`); lệnh chạy ở `reviews/runs.md`: kiểm ở A9; I0 ở B2; I1 ở B8 và B10; I2 ở A10, B10 và C5; I3a ở C6; I3b, I3c, I4a, I4b ở C7.
 
   | Bước | Code | Kiểm trên laptop (không chạy LLM) |
   |---|---|---|

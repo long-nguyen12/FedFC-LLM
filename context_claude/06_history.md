@@ -82,3 +82,17 @@
     - the bias model ran on the laptop (sklearn, no LLM), with output only to the scratchpad (deleted): Veritas dev macro-F1 0.819 from claim style alone;
     - the base Python was found to be 3.13.5, not 3.9 (02_environment fixed);
     - runs.md got step 5c and steps 13–16, with resume commands for every new run.
+18. (30/11) "hãy viết các lệnh chạy một cách đầy đủ và vẽ các figure mô tả" →
+    - `reviews/runs.md` was rewritten as one ordered runbook with step ids:
+      - A, prep: git bundle (A1–A2), env, model, data, Whisper, profile, checks A8–A9, bias model on the laptop (A10);
+      - B, main runs and analyses, with the laptop analyses in B10;
+      - C, comparisons, label DP, explanation and improvements; C5 and C7 are conditional;
+      - D, test once; E, resume, progress, and code updates (new bundle + `git pull`); F, files to copy back.
+    - The old step numbers (1–16, 5b, 5c) are gone. The three plans now point to the new ids.
+    - C5 now follows the plan's condition: PoE runs only when B3 (P2.5) and B5 (IN2) show the claim-style shortcut. D2 runs `calibrate --split test` only if I1 gained ≥ 0.02 on dev.
+    - Checks: the 9 `python -c` snippets were compile-checked only; every script path and flag was checked against the argparse code.
+    - The artifact was updated in place (version 2):
+      - Fig 1–2 use the deduplicated counts;
+      - new Fig 3 (laptop/server workflow), Fig 4 (every run vs B2, with its key and condition), Fig 5 (where each step acts on the claim path), Fig 6 (aggregation gap: the FedAvg cross terms give 0.22·(B₁−B₂)(A₁−A₂), zero under FFA-LoRA), Fig 7 (explanation pipeline);
+      - Fig 4 replaced the run-kinds table.
+    - Committed on `improve-model` when the user asked: "commit lên branch improve-model".

@@ -292,7 +292,7 @@
 ## Chạy trên server (A6000 48 GB)
 
 - **Quyết định (29/11):** mọi việc dùng GPU chạy trên server, gồm Whisper và P2.1–P2.7. Laptop chỉ dùng để viết code, kiểm chứng bằng model nhỏ và đọc kết quả.
-- **Lệnh để chép và chạy** nằm ở `reviews/runs.md` (30/11). File đó chỉ dùng `python` (không heredoc, không biến shell), và mỗi lệnh kiểm tra đều kèm kết quả mong đợi. Phần dưới đây giữ lý do, ước tính và tiêu chí.
+- **Lệnh để chép và chạy** nằm ở `reviews/runs.md` (30/11), đủ mọi bước theo thứ tự chạy, từ chép code tới test. File đó không dùng heredoc hay biến shell, và mỗi lệnh kiểm tra đều kèm kết quả mong đợi. Phần dưới đây giữ lý do, ước tính và tiêu chí.
 - **Cách chạy:** giống FedFC (`../FedFC/reviews/next_runs.md`).
   - Server Linux, bash, env `fc`, đứng ở thư mục repo FedFC-LLM.
   - Mỗi việc chạy trong một cửa sổ `tmux`, để không dừng khi mất SSH.
@@ -313,7 +313,7 @@
 
 ### S1. Code và môi trường
 
-- Repo chưa có remote (quyết định 6), nên chép thư mục repo lên server. Để chạy chỉ cần `src/`, `scripts/` và `configs/`.
+- Repo chưa có remote (quyết định 6), nên chép code lên server bằng một git bundle (`reviews/runs.md` A1–A2). Bundle chứa mọi branch; để chạy chỉ cần `src/`, `scripts/` và `configs/`.
 - Dùng lại env `fc` mà FedFC đang dùng trên server (cùng phiên bản với laptop, `../FedFC/reviews/next_runs.md` mục 0.2), rồi cài thêm hai gói:
 
   ```bash
@@ -415,19 +415,19 @@ Mỗi run chạy trong một cửa sổ `tmux`, theo thứ tự trong bảng:
 | 2 | TRUE: 21 record train (20 nhóm) và 2 record dev trùng nguyên văn claim với test | loại 23 record này khỏi train và dev; giữ nguyên test | cờ `data.drop_test_duplicates`, commit `c4464ce`. Config đặt `true`; config không có khoá thì giữ hành vi cũ (quy tắc 5). Loader không đổi |
 | 3 | Veritas: claim train `veritas:79367` dùng chung video với 1 claim test | loại claim train này | cùng cờ với mục 2 |
 | 4 | Siêu tham số P2.4 | LoRA r 16, alpha 32, dropout 0,05; AdamW, lr 1e-4 không đổi; batch hiệu dụng 16; 1 epoch local mỗi round; tối đa 10 round; patience 3 | mặc định trong config |
-| 5 | Chạy Whisper ở đâu | trên server, mục S4 (quyết 29/11) | `reviews/runs.md` bước 4 |
+| 5 | Chạy Whisper ở đâu | trên server, mục S4 (quyết 29/11) | `reviews/runs.md` bước A6 |
 | 6 | Track `*.md`, thêm remote | track `reviews/*.md`, `context_claude/*.md` và `CLAUDE.md`; remote do bạn quyết | thêm các dòng `!` vào `.gitignore` (30/11) |
 
 **Số claim sau khi loại bản trùng:** TRUE train 2.222 / dev 247 / test 433; Veritas train 4.343 / dev 333 / test 464. Trọng số FedAvg vẫn là 0,34 / 0,66.
 
 ## Bước tiếp theo
 
-1. **Bạn:** chuẩn bị server theo S1–S3: chép repo, cài `av` và `peft` vào env `fc`, tải model, chép dữ liệu.
-2. **Bạn:** chạy Whisper theo S4, rồi chép `cache/veritas_transcripts.json` về laptop.
+1. **Bạn:** chuẩn bị server theo S1–S3 (`reviews/runs.md` A1–A5): chép repo, cài `av` và `peft` vào env `fc`, tải model, chép dữ liệu.
+2. **Bạn:** chạy Whisper theo S4 (`reviews/runs.md` A6), rồi chép `cache/veritas_transcripts.json` về laptop.
 3. **Tôi:**
    - kiểm đủ 5.886 khoá;
    - đo tỉ lệ transcript lặp (tỉ lệ nén zlib > 2,4);
    - đo lại số token Veritas với transcript thật.
-4. **Bạn:** chạy S5 (`profile_llm.py`) và bước 5b (`check_llm.py`, 13 dòng `PASS`) trong `reviews/runs.md`, rồi gửi tôi output. **Tôi:** kiểm tiêu chí P2.1 và cập nhật cột giờ ở P2.0.
-5. **Bạn:** chạy S6 theo thứ tự trong bảng, rồi các bước 9–11 của `reviews/runs.md` (giải thích và interpretability). Chạy xong mỗi run thì chép kết quả về laptop. **Tôi:** đọc kết quả, cập nhật plan và context.
+4. **Bạn:** chạy A7 (`profile_llm.py`, mục S5), A8 (`check_llm.py`, 13 dòng `PASS`) và A9 (`check_improve.py`, 18 dòng `PASS`) trong `reviews/runs.md`, rồi gửi tôi output. **Tôi:** kiểm tiêu chí P2.1 và cập nhật cột giờ ở P2.0.
+5. **Bạn:** chạy phần B, C, D của `reviews/runs.md` theo thứ tự (các run của S6, giải thích, interpretability, cải thiện). Chạy xong mỗi bước thì chép kết quả về laptop. **Tôi:** đọc kết quả, cập nhật plan và context.
 6. Các quyết định 1–6 đã được duyệt ngày 30/11 (bảng ở trên).
