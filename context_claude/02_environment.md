@@ -2,12 +2,12 @@
 
 ## Paths
 
-- **Repo:** `C:\Users\hnguyen\Documents\PhD\Code\FedFC-LLM`. Git on `master`, initial commit `0054517` (2026-11-29), no remote. The global `core.autocrlf` converts LF to CRLF on checkout (warning only).
+- **Repo:** `C:\Users\hnguyen\Documents\PhD\Code\FedFC-LLM`. Git, initial commit `0054517` (2026-11-29). Remote `origin` = `https://github.com/long-nguyen12/FedFC-LLM.git` (added by the user; on 2026-11-30 it held only `improve-model`, its default branch). The global `core.autocrlf` converts LF to CRLF on checkout (warning only).
 - **Sibling repo:** `../FedFC` (image paper, branch `privacy`).
 - **Shared archive folder:** `../Datasets` holds the original zips (`TRUE_Dataset.zip`, `veritas_export.zip`, MMCV, Factify 2, FakeTT, MOCHEG tweets).
 - **Data** (gitignored, with `/cache/`, `/outputs/` and media files):
   - `datasets/TRUE_Dataset` (42 GB);
-  - `datasets/veritas_export` (31 GB).
+  - `datasets/veritas` (31 GB; renamed from `veritas_export` on 2026-11-30 to match the server).
 - **`.gitignore`** is copied from FedFC: it also ignores `*.md` and `docs/`, so `reviews/` and `context_claude/` are not tracked.
 
 ## Python
@@ -33,6 +33,8 @@
   - Enough for Whisper large-v3-turbo (peak 3.2 GB, about 7× real time on one 136 s sample).
   - Not enough to train the 7B model.
 - **Server:** Linux, one RTX A6000 48 GB, also running the FedFC paper reruns (`../FedFC/reviews/next_runs.md`). Coordinate GPU use with the user.
+  - Repo path on the server: `/home/jovyan/work/FedFC-LLM`; data in `/home/jovyan/work/FedFC-LLM/datasets` (user, 2026-11-30); bundle at `/home/jovyan/work/fedfc-llm.bundle`.
+  - Folder names are `TRUE_Dataset` / `veritas` on both machines (config `data.veritas_root: datasets/veritas`). Laptop analyses read the data roots from the copied-back `config_used.yaml`, so the names must match on both sides; never override `data.*_root` with server paths.
   - User decision (2026-11-29): all GPU work of this repo runs there, including Whisper. The laptop is only used for code, small-model checks and reading results.
   - Setup is in `reviews/llm_video_plan.md`, section "Chạy trên server" S1–S3: reuse env `fc`, add `av==19.0.2` and `peft==0.22.0 --no-deps`, `snapshot_download` Qwen at the pinned revision, copy `datasets/`.
   - Estimated peak memory (not measured): about 20–25 GiB with gradient checkpointing. `scripts/profile_llm.py` measures it.

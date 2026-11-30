@@ -1,6 +1,6 @@
 # Status (2026-11-30)
 
-- **Repo branches** (none merged; no remote):
+- **Repo branches** (none merged; remote `origin` on GitHub has only `improve-model`):
 
   | Branch | Content |
   |---|---|
@@ -20,7 +20,7 @@
 
 ## Next steps (step ids of `reviews/runs.md`)
 
-1. **User, server, on branch `improve-model`:** A1–A9 (bundle, env, model, data, Whisper, profile, checks); copy the transcripts back and send the A7–A9 outputs.
+1. **User, server (`/home/jovyan/work/FedFC-LLM`), on branch `improve-model`:** A1–A9 (bundle, env, model, Whisper, profile, checks; data already copied to `datasets/`, A5 checks the folder names); copy the transcripts back and send the A7–A9 outputs.
 2. **Claude:**
    - check the transcripts (5,886 keys; zlib ratio > 2.4 share) and the A7–A9 outputs; update the GPU-hour columns;
    - run A10 (`scripts/bias_model.py`, laptop); the user copies `cache/bias_probs.json` to the server.
@@ -30,4 +30,4 @@
 
 ## Open user decisions
 
-- Whether to merge `explain-interpret` and `improve-model` into `master`, and whether to add a remote.
+- User asked (30/11) for an empty `master` as the main branch; how (orphan vs rewritten history, push or not) is being asked (06_history item 23).

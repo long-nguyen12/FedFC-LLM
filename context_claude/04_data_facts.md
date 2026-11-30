@@ -29,7 +29,7 @@
 - **Official split duplicates:** 22 claim texts occur in both test and train_val (20 test–train, 2 test–dev after the carve). All have the same label; only 6 have identical frames.
 - **Evidence field:** median 1 piece, none in 649 claims. A rough regex finds verdict-like words in about 10% (noisy: it includes "true"). Never an input.
 
-## Veritas (`datasets/veritas_export`)
+## Veritas (`datasets/veritas`)
 
 - **Files:**
   - `claims.json` (223 MB, 27,000 claims), `media.json`;
@@ -96,7 +96,7 @@
 - **Duration of labeled-claim videos:** TRUE median 47.1 s, p99 282.9, max 922.3; Veritas median 36.0, p99 267.9, max 300.0 (the 918 s video belongs to an unlabeled claim).
 - **Videos per Veritas claim:** 1 → 4,953; 2 → 187; 4 → 1. Unique videos: TRUE 2,925, Veritas 5,036 (train 4,500 / dev 343 / test 488 video slots).
 - **Text tokens:** claim median 25 / 27 (TRUE / Veritas), max 123 / 274. TRUE transcript median 64, p99 965, max 2,575; 3.09 tokens per second of video. Veritas transcript ESTIMATE from that rate: median 115, max 1,428 (re-measure after Whisper).
-- **Container quirks:** 59 mp4 have `frames = 0` (TRUE 53, Veritas 6; durations up to 922 s). 3 Veritas videos have rotation −90. `veritas_export/videos/12576.mp4` has 2 frames.
+- **Container quirks:** 59 mp4 have `frames = 0` (TRUE 53, Veritas 6; durations up to 922 s). 3 Veritas videos have rotation −90. `veritas/videos/12576.mp4` has 2 frames.
 - **Tokens per claim, median / p99 / max (Veritas with estimated transcript), and train tokens per round (both clients):**
 
   | Option | TRUE | Veritas | Train/round |

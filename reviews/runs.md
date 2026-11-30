@@ -1,6 +1,6 @@
 # Lệnh chạy FedFC-LLM, đầy đủ, theo thứ tự
 
-- **Ngày:** 30/11/2026. **Code:** branch `improve-model`, chứa mọi phần: train, giải thích, interpretability, cải thiện.
+- **Ngày:** 30/11/2026; cùng ngày thêm đường dẫn server `/home/jovyan/work/FedFC-LLM` (A2, A5). **Code:** branch `improve-model`, chứa mọi phần: train, giải thích, interpretability, cải thiện.
 - **Hình minh hoạ** quy trình và các run: artifact "Luồng xử lý FedFC-LLM" (link trong `context_claude/README.md`). Số bước trong hình khớp với file này.
 - **Lý do, ước tính và tiêu chí** của từng bước nằm trong các plan:
   - `reviews/llm_video_plan.md` (P2.x);
@@ -11,7 +11,7 @@
 
 - **[S] = server:**
   - Linux, bash, env `fc` (`conda activate fc`);
-  - đứng ở thư mục repo FedFC-LLM;
+  - đứng ở thư mục repo `/home/jovyan/work/FedFC-LLM`; đường dẫn tương đối trong lệnh [S] tính từ thư mục này;
   - việc chạy lâu mở trong `tmux` để không dừng khi mất SSH.
 - **[L] = laptop:** đứng ở thư mục `C:/Users/hnguyen/Documents/PhD/Code/FedFC-LLM`. Laptop không chạy LLM. Mỗi lệnh [L] ghi rõ interpreter:
   - env `fc` cho các phân tích JSON;
@@ -32,20 +32,25 @@ git -C C:/Users/hnguyen/Documents/PhD/Code/FedFC-LLM bundle create C:/Users/hngu
 ```
 
 - Bundle chứa mọi branch và lịch sử, kể cả các file plan và context.
-- Chép `C:/Users/hnguyen/Documents/PhD/Code/fedfc-llm.bundle` lên server bằng cách bạn vẫn dùng.
+- Chép `C:/Users/hnguyen/Documents/PhD/Code/fedfc-llm.bundle` lên server, vào `/home/jovyan/work/fedfc-llm.bundle` (cạnh thư mục repo, không đặt bên trong).
 
 ### A2 [S] Lấy code từ bundle
 
-Đứng ở thư mục có file `fedfc-llm.bundle`:
+Thư mục `/home/jovyan/work/FedFC-LLM` đã có `datasets/`, nên không dùng `git clone` được (git không clone vào thư mục không rỗng). Các lệnh sau lấy code vào đúng thư mục đó:
 
 ```
-git clone fedfc-llm.bundle FedFC-LLM
-cd FedFC-LLM
+cd /home/jovyan/work/FedFC-LLM
+git init
+git remote add origin /home/jovyan/work/fedfc-llm.bundle
+git fetch origin
 git checkout improve-model
 git log --oneline -1
 ```
 
 - Mong đợi: dòng cuối là commit mới nhất của `improve-model`.
+- `datasets/` nằm trong `.gitignore`, nên git không đụng tới dữ liệu.
+- `git checkout improve-model` tạo branch theo dõi `origin/improve-model`, nên `git pull` ở E3 chạy được.
+- Nếu `/home/jovyan/work/FedFC-LLM/.git` đã có từ trước, bỏ qua A2 và gửi tôi output của `git -C /home/jovyan/work/FedFC-LLM log --oneline -1`.
 
 ### A3 [S] Cài thêm gói vào env `fc`
 
@@ -69,9 +74,19 @@ python -c "from transformers import AutoProcessor; p = AutoProcessor.from_pretra
 - Qwen khoảng 16,6 GB, Whisper khoảng 1,6 GB.
 - Mong đợi ở lệnh cuối: `[9454] [2753]`.
 
-### A5 [S] Chép và kiểm dữ liệu
+### A5 [S] Kiểm dữ liệu
 
-- Chép `datasets/TRUE_Dataset` (42 GB) và `datasets/veritas_export` (31 GB) vào thư mục repo trên server, giữ nguyên tên.
+Dữ liệu đã chép vào `/home/jovyan/work/FedFC-LLM/datasets` (30/11).
+
+```
+ls /home/jovyan/work/FedFC-LLM/datasets /home/jovyan/work/FedFC-LLM/datasets/TRUE_Dataset /home/jovyan/work/FedFC-LLM/datasets/veritas
+```
+
+- Mong đợi:
+  - `datasets`: `TRUE_Dataset  veritas`;
+  - `TRUE_Dataset`: `test  test_output  test_set.txt  test_video  train_val  train_val_output  train_val_set.txt  train_val_video`;
+  - `veritas`: `claims.json  images  media.json  readme.txt  videos`.
+- Config dùng `datasets/TRUE_Dataset` và `datasets/veritas`, giống tên trên server; trên laptop cũng dùng đúng hai tên này. Thấy tên khác, hoặc thư mục lồng nhau, thì gửi tôi output của `ls`.
 
 ```
 python -c "from src.data.video_claims import load_true; s = load_true('datasets/TRUE_Dataset'); print({k: len(v) for k, v in s.items()}, sum(len(r.videos) for v in s.values() for r in v))"
@@ -83,9 +98,9 @@ python -c "from src.data.video_claims import load_true; s = load_true('datasets/
 ### A6 [S] Chép lời video Veritas (Whisper)
 
 ```
-python -B scripts/transcribe_videos.py --videos datasets/veritas_export/videos --out cache/veritas_transcripts.json
+python -B scripts/transcribe_videos.py --videos datasets/veritas/videos --out cache/veritas_transcripts.json
 python -c "import json; print(len(json.load(open('cache/veritas_transcripts.json', encoding='utf-8'))))"
-python -c "import json; from src.data.video_claims import load_veritas; t = json.load(open('cache/veritas_transcripts.json', encoding='utf-8')); s = load_veritas('datasets/veritas_export', t); print({k: len(v) for k, v in s.items()})"
+python -c "import json; from src.data.video_claims import load_veritas; t = json.load(open('cache/veritas_transcripts.json', encoding='utf-8')); s = load_veritas('datasets/veritas', t); print({k: len(v) for k, v in s.items()})"
 ```
 
 - Lệnh đầu chạy trong `tmux`. Bị ngắt thì chạy lại đúng lệnh: script bỏ qua video đã xong. GPU cần khoảng 3–4 GB, nên chạy cùng FedFC được.
@@ -128,7 +143,7 @@ C:/Users/hnguyen/AppData/Local/anaconda3/python -I -B scripts/bias_model.py --co
 ```
 
 - Ghi `cache/bias_probs.json`. Mong đợi: macro-F1 dev TRUE 0,658, Veritas 0,819 (đo ngày 30/11).
-- Chép `cache/bias_probs.json` lên server, vào cùng đường dẫn.
+- Chép `cache/bias_probs.json` lên server, vào `/home/jovyan/work/FedFC-LLM/cache/bias_probs.json`.
 
 ## B. Run chính và phân tích
 
@@ -379,9 +394,10 @@ python -c "import json; m = json.load(open('outputs/llm_fedavg_s42/metrics.json'
 
 ### E3 [L] rồi [S] Cập nhật code trên server
 
-Khi tôi báo có commit mới. Trên laptop, tạo lại bundle bằng đúng lệnh A1, rồi chép đè lên file bundle cũ trên server. Trên server, trong thư mục repo:
+Khi tôi báo có commit mới. Trên laptop, tạo lại bundle bằng đúng lệnh A1, rồi chép đè lên `/home/jovyan/work/fedfc-llm.bundle` trên server. Trên server:
 
 ```
+cd /home/jovyan/work/FedFC-LLM
 git pull
 git log --oneline -1
 ```
@@ -390,7 +406,7 @@ git log --oneline -1
 
 ## F. Chép kết quả về laptop
 
-Sau mỗi bước [S], chép thư mục `outputs/<tên run>/` về laptop, vào cùng đường dẫn. Không cần `adapters/`.
+Sau mỗi bước [S], chép thư mục `/home/jovyan/work/FedFC-LLM/outputs/<tên run>/` về laptop, vào `C:/Users/hnguyen/Documents/PhD/Code/FedFC-LLM/outputs/<tên run>/`. Không cần `adapters/`.
 
 | File | Do bước | Nội dung |
 |---|---|---|

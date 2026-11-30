@@ -15,8 +15,17 @@ def samples(path):
         if not container.streams.audio:
             return None
         resampler = av.AudioResampler(format="flt", layout="mono", rate=RATE)
-        frames = [r for frame in container.decode(audio=0) for r in resampler.resample(frame)]
+        frames, skipped = [], 0
+        for packet in container.demux(audio=0):
+            try:
+                decoded = packet.decode()
+            except av.error.InvalidDataError:
+                skipped += 1
+                continue
+            frames += [r for frame in decoded for r in resampler.resample(frame)]
         frames += resampler.resample(None)
+    if skipped:
+        print(f"{path.name}: skipped {skipped} invalid audio packets", flush=True)
     return np.concatenate([f.to_ndarray().reshape(-1) for f in frames]) if frames else None
 
 

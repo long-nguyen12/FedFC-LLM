@@ -33,7 +33,7 @@
 | Probe chỉ đọc text claim (TF-IDF + hồi quy logistic, train_val → test) | macro-F1 0,640 (từ) / 0,636 (ký tự) |
 | Claim test trùng nguyên văn với train_val (split chính thức) | 22 nhóm; cả 22 cùng nhãn; chỉ 6 nhóm có frame giống hệt |
 
-### Veritas (`datasets/veritas_export`)
+### Veritas (`datasets/veritas`)
 
 | Mục | Số |
 |---|---:|
@@ -345,7 +345,7 @@ EOF
 | Thư mục trên server | Dùng cho | Dung lượng |
 |---|---|---:|
 | `datasets/TRUE_Dataset` | client 1 | 42 GB |
-| `datasets/veritas_export` | client 2 | 31 GB |
+| `datasets/veritas` | client 2 | 31 GB |
 
 - Giữ nguyên tên thư mục, vì đường dẫn đã ghi trong `configs/llm_video.yaml`.
 - Ổ đĩa:
@@ -358,7 +358,7 @@ EOF
 ```bash
 tmux new -s whisper
 conda activate fc
-python -B scripts/transcribe_videos.py --videos datasets/veritas_export/videos --out cache/veritas_transcripts.json
+python -B scripts/transcribe_videos.py --videos datasets/veritas/videos --out cache/veritas_transcripts.json
 ```
 
 - GPU cần khoảng 3–4 GB (laptop đo được 3,2 GB), nên chạy song song với FedFC được.

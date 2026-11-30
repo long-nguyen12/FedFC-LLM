@@ -123,6 +123,7 @@ Details are in the sections at the end of this file.
 
 - **Usage:** `--videos DIR --out FILE [--model openai/whisper-large-v3-turbo] [--batch-size 8]`.
 - **`samples(path)`:** decodes audio with `av`, resamples to 16 kHz mono float32. Returns None without an audio stream.
+  - Since 2026-11-30 it demuxes packet by packet and skips packets that raise `av.error.InvalidDataError`, printing `<file>: skipped N invalid audio packets` (the server run crashed on one such packet). Output is bit-identical to the old `container.decode` loop on files without bad packets (checked on 3 Veritas mp4).
 - **`transcribe(asr, path, batch_size)`:** HF ASR pipeline with `chunk_length_s=30` and `generate_kwargs={"task": "transcribe"}` (no translation). A video without audio gives "".
 - **`main()`:**
   - fp16 on CUDA;
