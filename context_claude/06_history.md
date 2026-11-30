@@ -76,3 +76,9 @@
       - claim-only bias (Schuster 2019) with PoE debiasing (Clark 2019, Utama 2020);
       - calibration (Zhao 2021) and logit adjustment (Menon 2021).
     - The plan respects the FedFC scope (FedAvg/FedProx/FedAdam only), so out-of-scope methods are listed under I5 only. Plan only; no code.
+17. (30/11) "đồng ý kế hoạch cải thiện, hãy viết code lên branch riêng" →
+    - branch `improve-model` from `explain-interpret`; commit `ef5dd10` holds I0–I4 (03_code_state, last section) plus `src/data/dedup.py`; `scripts/check_improve.py` is the server check (18 PASS);
+    - the conditional steps (I3b, I3c, I4a, I4b) were coded too, behind flags, so they can run when their conditions hold;
+    - the bias model ran on the laptop (sklearn, no LLM), with output only to the scratchpad (deleted): Veritas dev macro-F1 0.819 from claim style alone;
+    - the base Python was found to be 3.13.5, not 3.9 (02_environment fixed);
+    - runs.md got step 5c and steps 13–16, with resume commands for every new run.

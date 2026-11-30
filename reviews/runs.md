@@ -96,6 +96,21 @@ python -B scripts/check_llm.py --config configs/llm_video.yaml
   - cuối cùng là 13 dòng `PASS`.
 - Mong đợi: cả 13 dòng đều là `PASS`. Nếu có dòng `FAIL` hoặc báo lỗi, gửi tôi toàn bộ output và đừng chạy run 2.
 
+## 5c. Kiểm code của kế hoạch cải thiện (một lần, trước các run; branch `improve-model`)
+
+```
+python -B scripts/check_improve.py --config configs/llm_video.yaml
+```
+
+- Chạy sau bước 5b, lúc GPU rảnh. Mất khoảng 25 phút (ước tính).
+- Script chạy trên vài claim thật mọi tuỳ chọn của `reviews/improvement_plan.md`:
+  - PoE, câu hỏi theo client, FedProx, trọng số đều;
+  - FFA-LoRA, kể cả chạy tiếp sau khi dừng;
+  - rsLoRA, DoRA;
+  - hiệu chỉnh;
+  - và kiểm 4 cấu hình bị từ chối.
+- Mong đợi: 18 dòng `PASS`. Nếu có dòng `FAIL`, gửi tôi toàn bộ output.
+
 ## 6. Các run
 
 Chạy lần lượt theo thứ tự trong bảng, mỗi run trong một cửa sổ `tmux`. Thời gian là ước tính trong plan (mục P2.0), chưa đo.
@@ -126,7 +141,10 @@ python -B scripts/run_llm.py --config configs/llm_video.yaml run_id=llm_fedavg_l
 - Nếu `outputs/<run_id>` đã tồn tại, lệnh báo lỗi và không ghi đè.
 - **Trước run 1:** quyết định 2–3 của plan (loại các claim train trùng với test) vẫn đang mở. Code hiện chưa loại gì. Nếu bạn duyệt, tôi thêm cờ config trước khi bạn chạy.
 - **Đổi cấu hình:** thêm `khoá=giá trị` vào cuối lệnh. Ví dụ, muốn dùng phương án A ở P2.0 thì thêm `video.max_frames=8`. Khoá gõ sai thì lệnh báo lỗi ngay.
-- **Run 2 có `interpretability.update_conflict=true`:** mỗi round ghi thêm vào `history.json` cosine giữa cập nhật LoRA của TRUE và của Veritas (bước IN4c). Cờ này không làm đổi kết quả train; bước 5b đã kiểm điều đó.
+- **Run 2 có `interpretability.update_conflict=true`:** mỗi round ghi thêm vào `history.json`:
+  - cosine giữa cập nhật LoRA của TRUE và của Veritas (bước IN4c);
+  - trên branch `improve-model`, thêm `aggregation_gap_*`: sai số khi FedAvg lấy trung bình A và B riêng rẽ (bước I0).
+  - Cờ này không làm đổi kết quả train; bước 5b và 5c đã kiểm điều đó.
 
 Xem tiến độ của một run đang chạy (macro-F1 dev trung bình, token/giây, bộ nhớ đỉnh sau mỗi round):
 
@@ -154,6 +172,12 @@ python -B scripts/run_llm.py --resume outputs/llm_local_true_s42
 python -B scripts/run_llm.py --resume outputs/llm_local_veritas_s42
 python -B scripts/run_llm.py --resume outputs/llm_fedavg_label_dp_eps3_s42
 python -B scripts/run_llm.py --resume outputs/llm_fedavg_expl_s42
+python -B scripts/run_llm.py --resume outputs/llm_fedavg_poe_s42
+python -B scripts/run_llm.py --resume outputs/llm_fedavg_prompt_s42
+python -B scripts/run_llm.py --resume outputs/llm_fedprox_s42
+python -B scripts/run_llm.py --resume outputs/llm_fedavg_uniform_s42
+python -B scripts/run_llm.py --resume outputs/llm_fedavg_ffa_s42
+python -B scripts/run_llm.py --resume outputs/llm_fedavg_rslora64_s42
 ```
 
 - Run chạy tiếp từ round cuối đã lưu, và cho kết quả giống hệt khi chạy liền một mạch.
@@ -241,3 +265,63 @@ C:/Users/hnguyen/AppData/Local/anaconda3/envs/fc/python -B scripts/analyze_llm.p
 - `groups` (IN3): macro-F1 theo nền tảng, quý, claim viết lại và ngôn ngữ.
 - `faithfulness` (dòng "Trung thực" của EG4): lời giải thích có khớp với kết quả che từng phần của IN1 không.
 - Hai lệnh chỉ đọc JSON, không chạy model.
+
+## 13. Hiệu chỉnh hậu kiểm (I1, sau run 1 và run 2)
+
+Trên server, tính margin của input rỗng cho run zero-shot (khoảng 2 phút):
+
+```
+python -B scripts/interpret_llm.py --run outputs/llm_zero_shot --split dev --analysis content_free
+```
+
+Chép `outputs/llm_zero_shot/interpret_content_free_dev.json` về laptop. Sau đó tôi chạy trên laptop:
+
+```
+C:/Users/hnguyen/AppData/Local/anaconda3/envs/fc/python -B scripts/analyze_llm.py calibrate --run outputs/llm_zero_shot --split dev
+C:/Users/hnguyen/AppData/Local/anaconda3/envs/fc/python -B scripts/analyze_llm.py calibrate --run outputs/llm_fedavg_s42 --split dev
+```
+
+## 14. Khử đường tắt văn phong bằng product-of-experts (I2)
+
+1. **Laptop:** tạo model bias, chỉ đọc claim. Dùng Python gốc vì nó có sklearn; mất khoảng 2 phút:
+
+   ```
+   C:/Users/hnguyen/AppData/Local/anaconda3/python -I -B scripts/bias_model.py --config configs/llm_video.yaml
+   ```
+
+   Lệnh ghi `cache/bias_probs.json` và in macro-F1 dev của model bias. Lần đo ngày 30/11: TRUE 0,658, Veritas 0,819.
+2. Chép `cache/bias_probs.json` lên server, vào cùng đường dẫn trong repo.
+3. **Server:** run PoE, rồi các phân tích giống bước 9 cho run này:
+
+   ```
+   python -B scripts/run_llm.py --config configs/llm_video.yaml run_id=llm_fedavg_poe_s42 debias.method=poe debias.bias_probs=cache/bias_probs.json interpretability.update_conflict=true
+   python -B scripts/interpret_llm.py --run outputs/llm_fedavg_poe_s42 --split dev --analysis check
+   python -B scripts/interpret_llm.py --run outputs/llm_fedavg_poe_s42 --split dev --analysis ablation
+   python -B scripts/perceptual_llm.py --run outputs/llm_fedavg_poe_s42
+   ```
+
+4. **Laptop:** macro-F1 trên tập ngược bias, cho run chính và cho run PoE:
+
+   ```
+   C:/Users/hnguyen/AppData/Local/anaconda3/envs/fc/python -B scripts/analyze_llm.py conflict --run outputs/llm_fedavg_s42 --split dev --bias cache/bias_probs.json
+   C:/Users/hnguyen/AppData/Local/anaconda3/envs/fc/python -B scripts/analyze_llm.py conflict --run outputs/llm_fedavg_poe_s42 --split dev
+   ```
+
+## 15. Câu hỏi riêng cho từng client (I3a)
+
+```
+python -B scripts/run_llm.py --config configs/llm_video.yaml run_id=llm_fedavg_prompt_s42 prompt.per_client=true interpretability.update_conflict=true
+```
+
+## 16. Các bước có điều kiện (I3b, I3c, I4a, I4b)
+
+Chỉ chạy lệnh của bước nào có điều kiện đúng. Tôi sẽ báo điều kiện sau khi đọc kết quả run 2 và P2.6.
+
+| Bước | Điều kiện | Lệnh |
+|---|---|---|
+| I3b FedProx | cosine giữa hai client ≤ 0 ở đa số round của run 2 | `python -B scripts/run_llm.py --config configs/llm_video.yaml run_id=llm_fedprox_s42 fl.algorithm=fedprox interpretability.update_conflict=true` |
+| I3c trọng số đều | TRUE trong run 2 kém rõ rệt so với run cục bộ TRUE (run 5) | `python -B scripts/run_llm.py --config configs/llm_video.yaml run_id=llm_fedavg_uniform_s42 fl.weighting=uniform interpretability.update_conflict=true` |
+| I4a FFA-LoRA | `aggregation_gap_all` ≥ 0,1 ở đa số round của run 2 | `python -B scripts/run_llm.py --config configs/llm_video.yaml run_id=llm_fedavg_ffa_s42 lora.freeze_a=true interpretability.update_conflict=true` |
+| I4b rsLoRA r 64 | IN4b cho thấy LoRA hiện tại thiếu sức chứa | `python -B scripts/run_llm.py --config configs/llm_video.yaml run_id=llm_fedavg_rslora64_s42 lora.rslora=true lora.r=64 interpretability.update_conflict=true` |
+
+- Run nào bị dừng thì chạy tiếp bằng lệnh tương ứng ở bước 7.

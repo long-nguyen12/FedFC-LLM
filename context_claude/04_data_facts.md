@@ -63,6 +63,18 @@
   - top Intact features: "video", "the video", "2019", "2018", "2021", "shows";
   - top Compromised features: "recent", "2025", "israel", "covid".
 
+## Claim-only bias model (I2, `scripts/bias_model.py`, 2026-11-30, splits after dedup)
+
+| Client | Train claims | Out-of-fold macro-F1 (train) | Dev macro-F1 | Dev claims where the bias model is wrong |
+|---|---:|---:|---:|---:|
+| TRUE | 2,222 | 0.624 | 0.658 | 80 / 247 |
+| Veritas | 4,343 | 0.819 | 0.819 | 57 / 333 |
+
+- The model is TF-IDF char 2–5 plus class-balanced logistic regression, one per client.
+- The Veritas dev score (2025Q4 only) is higher than the earlier probe's 0.777 (2025Q4 + 2026Q1, different protocol). The VLM must beat 0.819 on Veritas dev to show it uses more than claim style.
+- The Veritas bias-conflicting dev subset is small (57), so its macro-F1 is noisy.
+- TRUE train SUPPORT rate after dedup: 824 / 2,222. Logit-adjustment offset log(824/1,398) = −0.5286.
+
 ## Rationale fields as explanation targets (2026-11-30; scratch; all 8,066 labeled claims)
 
 - **Outside-source regex:** Snopes, review, article, according to, reported, told, source, URL. It is a lower bound, because dates and names taken from the article are not counted.

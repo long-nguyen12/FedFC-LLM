@@ -1,6 +1,23 @@
 # FedFC-LLM: kế hoạch cải thiện model, dựa trên các nghiên cứu về fine-tune LLM theo kiểu federated
 
-- **Ngày:** 30/11/2026. **Trạng thái:** kế hoạch, chờ bạn duyệt. Chưa có code.
+- **Ngày:** 30/11/2026.
+- **Trạng thái:** bạn duyệt ngày 30/11. Code nằm trên branch `improve-model` (commit `ef5dd10`); lệnh chạy ở `reviews/runs.md`, bước 5c và 13–16.
+
+  | Bước | Code | Kiểm trên laptop (không chạy LLM) |
+  |---|---|---|
+  | I0 | `update_conflict` ghi `aggregation_gap_*`, cùng cờ `interpretability.update_conflict` | khớp cách tính trực tiếp (0,4101 cả hai cách); bằng 0 khi A dùng chung |
+  | I1 | `interpret_llm.py --analysis content_free`; `analyze_llm.py calibrate` | độ dịch đúng: log(824/1.398) = −0,5286 với TRUE |
+  | I2 | `scripts/bias_model.py` (Python gốc, sklearn); `debias.method: poe`; `analyze_llm.py conflict` | model bias chạy trên toàn bộ dữ liệu (xem I2); đếm đúng 80 claim ngược bias ở TRUE |
+  | I3a | `prompt.per_client` | câu hỏi mặc định không đổi; câu hỏi riêng cho từng client đúng |
+  | I3b, I3c | `fl.algorithm: fedprox`, `fl.prox_mu`; `fl.weighting: uniform` | kiểm tĩnh |
+  | I4a, I4b | `lora.freeze_a` (A đóng băng được lưu một lần, nạp lại khi chạy tiếp và khi phân tích); `lora.rslora`, `lora.dora` | hệ số rsLoRA đúng (32/√16 = 8) |
+
+  - Bước kiểm trên server, `scripts/check_improve.py` (18 dòng `PASS`), chưa chạy.
+  - Config không có các khoá mới thì giữ đúng hành vi cũ.
+  - Hai cấu hình bị từ chối:
+    - PoE cùng label DP, vì model bias thấy nhãn thật;
+    - PoE cùng target lời giải thích.
+  - **Giới hạn khi dùng DoRA:** cosine, sai số tổng hợp và độ lớn ở IN4 chỉ tính phần B·A, không tính vector độ lớn. Tắt toàn bộ LoRA cũng không đưa model về đúng zero-shot.
 - **Model hiện tại:**
   - Qwen2.5-VL-7B frozen, LoRA r 16 trên 7 lớp tuyến tính của phần LLM;
   - FedAvg giữa client TRUE và client Veritas, trọng số theo số claim;
@@ -76,6 +93,15 @@
 ### I2. Khử đường tắt văn phong của claim bằng product-of-experts (cải thiện chính)
 
 - **Lý do:** bài học 4, và đây cũng là điểm mà phần interpretability sẽ đo (IN2 `claim_only`, P2.5). Nếu IN2 cho thấy model chỉ đọc claim đã gần bằng khi đủ input, I2 là cách sửa trực tiếp.
+- **Model bias, đo ngày 30/11** trên split đã loại bản trùng (`bias_model.py`):
+
+  | Client | Macro-F1 trên train (5-fold) | Macro-F1 trên dev | Claim dev ngược bias |
+  |---|---:|---:|---:|
+  | TRUE | 0,624 | 0,658 | 80 / 247 (32%) |
+  | Veritas | 0,819 | 0,819 | 57 / 333 (17%) |
+
+  - Chỉ đọc văn phong claim đã đạt 0,819 trên dev Veritas. VLM phải vượt con số này mới cho thấy nó dùng thêm video hoặc transcript.
+  - Tập ngược bias của Veritas chỉ có 57 claim, nên macro-F1 trên tập này dao động mạnh. Kết luận của I2 phải dựa thêm vào IN2 và P2.5, không chỉ dựa vào tập này.
 - **Sửa:**
   - **Model bias, tại mỗi client:** model chỉ đọc claim (TF-IDF ký tự 2–5 cộng hồi quy logistic, giống probe đã đo), train trên train của client đó.
     - Xác suất cho chính các claim train lấy theo kiểu 5-fold: mỗi claim được chấm bởi model không thấy nó lúc train. Nếu không, model bias thuộc lòng nhãn train.

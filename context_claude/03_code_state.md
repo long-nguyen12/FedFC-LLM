@@ -14,6 +14,8 @@ Phase 1 is commit `0054517`. Phase 2 code is commit `582a90e`: it was committed 
 
 Details are in the sections at the end of this file.
 
+**Branch `improve-model`** (from `explain-interpret` at `b72c9d9`, 2026-11-30): commit `ef5dd10` holds the improvement-plan code. Not merged. Details are in the section "Improvement-plan code" at the end.
+
 ## Layout
 
 - `src/__init__.py`, `src/data/__init__.py`, `src/model/__init__.py`, `src/federated/__init__.py` (empty).
@@ -221,3 +223,46 @@ Details are in the sections at the end of this file.
   - fake-model check of `explanation_loss` alignment (0 when aligned; a shifted control gives answer CE ln 2 and tail CE 20);
   - `_extend` dtypes; ROUGE-L = 10/11 on a hand case.
   - The server check (`check_llm.py`) has not run yet.
+
+## Improvement-plan code (branch `improve-model`, commit `ef5dd10`)
+
+- **Config keys** (absent key = old behaviour, read through `fedavg_lora.option`):
+  - `lora.freeze_a`, `lora.rslora`, `lora.dora` (false);
+  - `fl.algorithm` (fedavg | fedprox), `fl.prox_mu` 0.01, `fl.weighting` (sample | uniform);
+  - `prompt.per_client` (false);
+  - `debias.method` (none | poe), `debias.bias_probs` (null).
+- **`src/data/dedup.py`:** `normalized`, `drop_test_duplicates`, moved out of `fedavg_lora` (which re-imports them) so that base Python can use them without torch.
+- **`qwen_video.py`:**
+  - `QUESTIONS` (TRUE "Is the claim true? Answer Yes or No.", Veritas "Does the claim accurately describe the video? Answer Yes or No.");
+  - `prompt(..., question=QUESTION)`; `client_prompt` picks the question by the record_id prefix;
+  - `add_lora` passes `use_rslora` / `use_dora` and, with `freeze_a`, sets `requires_grad=False` on `.lora_A.` params.
+- **`fedavg_lora.py`:**
+  - `option`, `prompt_function(cfg)` (used by `local_epoch`, `evaluate`, `explain_llm`, `interpret_llm`), and `lora_scale(cfg)` (α/√r with rsLoRA).
+  - `local_epoch(..., bias=None)`:
+    - PoE adds the clamped log-probabilities of the bias model to the [No, Yes] logits before CE; evaluation uses the raw logits;
+    - FedProx adds μ/2·Σ‖θ − θ_round_start‖², divided by the accumulation group like the loss.
+  - `update_conflict(start, states, names, scale, weights)` also returns `aggregation_gap_{type,all}`, with ideal = Σ wₖBₖAₖ and FedAvg = B̄Ā, via `lora_inner`.
+  - `_bias(cfg)`; `_frozen_a(model, cfg, adapters)` writes or reads `adapters/frozen_a.safetensors`. A frozen A is merged into the states given to `update_conflict`.
+  - FedAvg weights are the sizes or uniform.
+  - `run()` refuses:
+    - an unknown debias method;
+    - PoE without probabilities, with label DP or with explanation targets;
+    - an unknown fl algorithm or weighting;
+    - FedProx outside kind=federated.
+  - `load_run` reloads the frozen A.
+- **`interpret_llm.py`:** `content_free` gives the margin of `VideoClaim("<client>:content-free", "N/A", 0, "")`; `lora` uses the frozen A and `lora_scale`.
+- **`analyze_llm.py`** (accepts `--bias PATH`):
+  - `calibrate`: raw / logit-adjusted (offset log(π/(1−π)), with π = the client's SUPPORT rate on train after dedup, from released labels when label DP is on) / contextual (offset = content-free margin);
+  - `conflict`: macro-F1 on the dev claims where the bias model is wrong.
+- **`scripts/bias_model.py`** (base Python): TF-IDF char 2–5 (sublinear, min_df 2) + class-balanced logistic regression per client. Train probabilities are out-of-fold (5 stratified folds, seed 42); dev/test come from the full-train model. It writes `{"settings", "summary", "probs": {record_id: [p_no, p_yes]}}`.
+- **`scripts/check_improve.py`:** 18 PASS lines, about 25 min on the server.
+  - 4 refused configs;
+  - 9 short runs (base, poe, prompt, fedprox, uniform, ffa, ffa resumed to 2 rounds, rslora, dora);
+  - `content_free`, `lora` on ffa, and `calibrate`.
+- **Laptop checks (2026-11-30, no LLM):**
+  - pyflakes;
+  - gap formula = explicit products (0.4101), and 0 with a shared A;
+  - `option` / `prompt_function` / `lora_scale`;
+  - prompts with a fake processor;
+  - `calibrate` offset −0.5286 for TRUE; `conflict` counts 80;
+  - the bias model on the full data (04_data_facts).

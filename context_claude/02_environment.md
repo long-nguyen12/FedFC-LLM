@@ -17,7 +17,10 @@
   - `cv2`, `accelerate` 1.8.1, `safetensors` 0.8.0, PyYAML 6.0.3 and tqdm 4.70.1 are installed.
   - `peft` 0.22.0 was installed with `pip install peft --no-deps` on 2026-11-29 (approved); torch and transformers are unchanged.
   - Not installed: `bitsandbytes`, `flash_attn`, `qwen_vl_utils`, `decord`, `sklearn`.
-- **Base Python** `C:/Users/hnguyen/AppData/Local/anaconda3/python` (3.9) has `sklearn` 1.6.1 and `pyflakes`. Lint with `python -m pyflakes src scripts`.
+- **Base Python** `C:/Users/hnguyen/AppData/Local/anaconda3/python` is 3.13.5 (checked 2026-11-30; an older note said 3.9).
+  - It has `sklearn` 1.6.1, PyYAML 6.0.2, numpy 2.1.3 and `pyflakes`, but no torch.
+  - Lint with `python -m pyflakes src scripts`.
+  - `scripts/bias_model.py` (I2) runs here, from the repo root, because config paths are relative.
 - Scripts put the repo root on `sys.path` and import `src.…`.
 - **Run with `-I` (isolated) when reading downloaded data.**
   - `-I` ignores PYTHONPATH and PYTHONIOENCODING.

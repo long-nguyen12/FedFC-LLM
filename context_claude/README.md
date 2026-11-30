@@ -10,6 +10,7 @@ Bộ nhớ ngữ cảnh rút gọn cho các phiên làm việc với Claude trê
   - Then: the plan was rewritten for running on the server A6000, and the phase 2 code was written and checked on the laptop with a tiny model (06_history item 6).
   - 2026-11-30: laptop test runs were stopped (no LLM runs on the laptop from now on). The phase 2 code was committed as `582a90e`, `reviews/runs.md` was written, and `phase2` was fast-forwarded into `master` (06_history items 7–10).
   - 2026-11-30, later: all plans were approved; the explanation and interpretability code went onto branch `explain-interpret`, and the `*.md` files of plans and context are now tracked in git (06_history item 15).
+  - 2026-11-30, last: the literature-based improvement plan was written and approved, and its code went onto branch `improve-model` (06_history items 16–17).
 - **Trust level:** numbers were measured on local data in the session named. Code facts describe the working tree at that time; if a file's mtime is newer, re-check before editing.
 - **Update rule:**
   - Any session that changes code, plans or decisions updates the matching file here and the "Last updated" line.
@@ -47,7 +48,7 @@ FedFC-LLM (`C:\Users\hnguyen\Documents\PhD\Code\FedFC-LLM`, PhD project of Nguye
   - Open decisions.
 - `reviews/runs.md` (2026-11-30, Vietnamese): the server commands, as plain `python` lines with expected outputs, in order (S1–S6 of the plan).
 - `reviews/explanation_plan.md` (2026-11-30, Vietnamese): part A, explanation generation EG0–EG6, and part B, interpretability IN0–IN5. Approved; code on branch `explain-interpret`; a status table per step.
-- `reviews/improvement_plan.md` (2026-11-30, Vietnamese): literature on federated LLM fine-tuning (with sources) and improvement steps I0–I5. Waiting for approval.
+- `reviews/improvement_plan.md` (2026-11-30, Vietnamese): literature on federated LLM fine-tuning (with sources) and improvement steps I0–I5. Approved; code on branch `improve-model` (`ef5dd10`), with a status table.
 - Artifact "Luồng xử lý FedFC-LLM" (https://claude.ai/artifact/HPgdtvHmka8q1kMMPbcAmY, private, 2026-11-30): input → processing → output diagram of one claim, one FedAvg round, the run kinds and the output files. It follows commit `582a90e`; update it if the method changes.
 - `CLAUDE.md`: behavioural guidelines, copied from FedFC.
 - FedFC context for background only: `../FedFC/context_claude/`. Its rules for MOCHEG and MMCV do not apply here.
