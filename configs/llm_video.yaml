@@ -7,7 +7,7 @@ data:
   true_root: datasets/TRUE_Dataset
   veritas_root: datasets/veritas
   veritas_transcripts: cache/veritas_transcripts.json
-  num_workers: 8
+  num_workers: 0
   drop_test_duplicates: true
 
 model:
