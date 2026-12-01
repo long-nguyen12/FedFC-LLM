@@ -1,0 +1,10 @@
+transformers==5.17.0
+peft==0.22.0
+accelerate==1.8.1
+safetensors==0.8.0
+av==19.0.2
+numpy==2.0.2
+PyYAML==6.0.3
+tqdm==4.70.1
+
+scikit-learn==1.6.1
