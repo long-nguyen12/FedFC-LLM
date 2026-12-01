@@ -64,5 +64,4 @@ docs/
 # Plans, run commands and session context stay local (user decision 2026-12-01)
 /reviews/
 /context_claude/
-!/CLAUDE.md
 *.md
