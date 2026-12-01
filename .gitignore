@@ -61,8 +61,8 @@ secrets*
 docs/
 
 *.md
-# Plans, run commands and session context are tracked (user decision 2026-11-30)
+# Plans, run commands and session context stay local (user decision 2026-12-01)
+/reviews/
+/context_claude/
 !/CLAUDE.md
-!/reviews/*.md
-!/context_claude/*.md
 *.md
