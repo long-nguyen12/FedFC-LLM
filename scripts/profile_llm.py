@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 import torch
+from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.config import apply_overrides, load_config  # noqa: E402
@@ -30,7 +31,8 @@ def main():
     longest = {}
     for name in CLIENTS:
         records = [record for split in splits[name].values() for record in split]
-        counts = [claim_tokens(processor, record, cfg["video"]) for record in records]
+        counts = [claim_tokens(processor, record, cfg["video"])
+                  for record in tqdm(records, desc=f"count tokens | {name}")]
         index = max(range(len(records)), key=counts.__getitem__)
         longest[name] = {"record": records[index], "tokens": counts[index]}
     model = add_lora(load_model(cfg["model"], device), cfg["lora"], cfg["training"]["gradient_checkpointing"])
@@ -55,7 +57,7 @@ def main():
         }
     records = splits["true"]["train"][:THROUGHPUT_CLAIMS]
     start = time.perf_counter()
-    for _ in claim_loader(processor, records, cfg["video"], cfg["data"]["num_workers"]):
+    for _ in tqdm(claim_loader(processor, records, cfg["video"], cfg["data"]["num_workers"]), desc="Loader | profile"):
         pass
     loader_seconds = time.perf_counter() - start
     torch.cuda.reset_peak_memory_stats()

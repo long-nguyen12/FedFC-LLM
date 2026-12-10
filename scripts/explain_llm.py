@@ -87,11 +87,12 @@ def generate(run, records, predicted, desc):
     return texts
 
 
-def consistent(run, records, texts, predicted):
+def consistent(run, records, texts, predicted, desc="consistency"):
     base = run.model.disable_adapter() if run.selected is not None else contextlib.nullcontext()
     with base:
         return [judge(run.model, run.processor, run.answers, run.device, record.claim, text)
-                == predicted[record.record_id] for record, text in zip(records, texts, strict=True)]
+                == predicted[record.record_id]
+                for record, text in tqdm(zip(records, texts, strict=True), total=len(records), desc=desc)]
 
 
 def mean(values):
@@ -125,7 +126,7 @@ def explain_run(folder, split):
         for kind, field in SWAPS.items():
             swapped = permuted(records, field, random.Random(f"{SEED}:{name}:{kind}:0"))
             texts[kind] = generate(run, swapped, predicted, f"explain, {kind} swapped | {name}")
-        agree = consistent(run, records, texts["original"], predicted)
+        agree = consistent(run, records, texts["original"], predicted, f"consistency | {name}")
         rows[name] = []
         for index, record in enumerate(records):
             text = texts["original"][index]

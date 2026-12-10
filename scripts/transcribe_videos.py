@@ -6,6 +6,7 @@ import av
 import numpy as np
 import torch
 from transformers import pipeline
+from tqdm import tqdm
 
 RATE = 16000
 
@@ -25,7 +26,7 @@ def samples(path):
             frames += [r for frame in decoded for r in resampler.resample(frame)]
         frames += resampler.resample(None)
     if skipped:
-        print(f"{path.name}: skipped {skipped} invalid audio packets", flush=True)
+        tqdm.write(f"{path.name}: skipped {skipped} invalid audio packets")
     return np.concatenate([f.to_ndarray().reshape(-1) for f in frames]) if frames else None
 
 
@@ -60,13 +61,12 @@ def main():
     )
     todo = [p for p in sorted(Path(args.videos).glob("*.mp4")) if p.name not in done]
     out.parent.mkdir(parents=True, exist_ok=True)
-    for index, path in enumerate(todo, 1):
+    for index, path in enumerate(tqdm(todo, desc=f"transcribe | {out.stem}"), 1):
         done[path.name] = transcribe(asr, path, args.batch_size)
         if index % 100 == 0 or index == len(todo):
             temporary = out.with_suffix(".tmp")
             temporary.write_text(json.dumps(done, ensure_ascii=False), encoding="utf-8")
             temporary.replace(out)
-            print(f"{index}/{len(todo)}", flush=True)
 
 
 if __name__ == "__main__":

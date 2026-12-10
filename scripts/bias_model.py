@@ -13,6 +13,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
 from sklearn.preprocessing import StandardScaler
+from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.data.dedup import drop_test_duplicates, normalized  # noqa: E402
@@ -55,7 +56,7 @@ def fit_predict(fit_records, labels, query_records, transcript_structure=False):
     return classifier.predict_proba(query_x)
 
 
-def client_probs(splits, transcript_structure=False, group_folds=False):
+def client_probs(splits, transcript_structure=False, group_folds=False, name="client"):
     train = splits["train"]
     labels = np.array([record.label for record in train])
     if group_folds:
@@ -65,7 +66,7 @@ def client_probs(splits, transcript_structure=False, group_folds=False):
     else:
         folds = StratifiedKFold(FOLDS, shuffle=True, random_state=SEED).split(train, labels)
     folded = np.zeros((len(train), 2))
-    for fit, held in folds:
+    for fit, held in tqdm(folds, total=FOLDS, desc=f"bias | {name}"):
         folded[held] = fit_predict([train[i] for i in fit], labels[fit], [train[i] for i in held],
                                    transcript_structure)
     probs = {record.record_id: row.tolist() for record, row in zip(train, folded)}
@@ -102,7 +103,7 @@ def main():
         clients = {name: drop_test_duplicates(splits) for name, splits in clients.items()}
     probs, summary = {}, {}
     for name, splits in clients.items():
-        client, summary[name] = client_probs(splits, args.transcript_structure, args.group_folds)
+        client, summary[name] = client_probs(splits, args.transcript_structure, args.group_folds, name)
         probs.update(client)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     payload = {"settings": settings(args.transcript_structure, args.group_folds, transcripts_path),

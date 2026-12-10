@@ -3,6 +3,8 @@ import json
 import sys
 from pathlib import Path
 
+from tqdm import tqdm
+
 MAX_CHAR_NGRAM = 16
 MAX_WORD_NGRAM = 25
 MIN_RAW_CHARS = 40
@@ -57,7 +59,7 @@ def clean_text(text):
 def clean_map(transcripts):
     cleaned = {}
     unchanged = collapsed = emptied = already_empty = 0
-    for key, text in transcripts.items():
+    for key, text in tqdm(transcripts.items(), desc="clean transcripts"):
         if not text.strip():
             cleaned[key] = ""
             already_empty += 1

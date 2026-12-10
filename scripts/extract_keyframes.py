@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from scenedetect import AdaptiveDetector, detect, open_video, save_images
+from tqdm import tqdm
 
 
 def keyframes(path, out):
@@ -26,13 +27,12 @@ def main():
     done = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}
     todo = [p for p in sorted(Path(args.videos).glob("*.mp4")) if p.name not in done]
     out.mkdir(parents=True, exist_ok=True)
-    for count, path in enumerate(todo, 1):
+    for count, path in enumerate(tqdm(todo, desc=f"keyframes | {out.name}"), 1):
         done[path.name] = keyframes(path, out)
         if count % 100 == 0 or count == len(todo):
             temporary = index.with_suffix(".tmp")
             temporary.write_text(json.dumps(done), encoding="utf-8")
             temporary.replace(index)
-            print(f"{count}/{len(todo)}", flush=True)
 
 
 if __name__ == "__main__":
