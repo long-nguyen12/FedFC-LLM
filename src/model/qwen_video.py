@@ -8,6 +8,13 @@ from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
 from transformers.models.qwen2_vl.image_processing_qwen2_vl import smart_resize
 from transformers.video_utils import VideoMetadata
 
+SYSTEM_PROMPT = (
+    "You are a Vision Language Model specialized in video fact-checking. "
+    "Analyze the provided video frames and transcript to judge whether the claim is accurate and supported by the "
+    "video. Base your verdict on visual and spoken evidence rather than the claim's phrasing, writing style, or "
+    "absence of speech. Answer Yes or No first; when providing an explanation, write 2-3 concise sentences in "
+    "English grounded only in the video and transcript, without citing external sources."
+)
 QUESTION = "Is the claim accurate? Answer Yes or No."
 QUESTIONS = {
     "true": "Is the claim true? Answer Yes or No.",
@@ -141,17 +148,19 @@ def read_video(path, video):
     return array, metadata
 
 
-def chat(processor, videos, text):
+def chat(processor, videos, text, system=None):
+    messages = []
+    if system:
+        messages.append({"role": "system", "content": [{"type": "text", "text": system}]})
     content = [{"type": "video"} for _ in range(videos)]
     content.append({"type": "text", "text": text})
-    return processor.apply_chat_template(
-        [{"role": "user", "content": content}], add_generation_prompt=True, tokenize=False
-    )
+    messages.append({"role": "user", "content": content})
+    return processor.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
 
 
 def prompt(processor, record, question=QUESTION):
     text = f"Transcript: {record.transcript or EMPTY_TRANSCRIPT}\nClaim: {record.claim}\n{question}"
-    return chat(processor, len(record.videos), text)
+    return chat(processor, len(record.videos), text, SYSTEM_PROMPT)
 
 
 def client_prompt(processor, record):
