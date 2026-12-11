@@ -89,13 +89,15 @@ def main():
     calibration = analyze_llm.calibrate(folders["base"], "dev")
     print("I1", json.dumps(free), json.dumps(calibration))
     adapters = {name: check_llm.adapters(folder) for name, folder in folders.items()}
+    ffa_rounds = {name: state for name, state in adapters["ffa"].items() if name.startswith("round_")}
     reference = adapters["base"]
     text = client_prompt(load_processor(base["model"]), splits["veritas"]["dev"][0])
     results = {
         **{f"guard: {name} is refused": value for name, value in guards.items()},
         "I0: aggregation gap logged every round": all(row.get("aggregation_gap_all", -1) >= 0 for row in history["base"]),
         "I4a: frozen A gives a zero aggregation gap": all(row["aggregation_gap_all"] < 1e-6 for row in history["ffa"]),
-        "I4a: only B leaves the client": all(".lora_B." in key for state in adapters["ffa"].values() for key in state),
+        "I4a: only B leaves the client": (bool(ffa_rounds)
+                                          and all(".lora_B." in key for state in ffa_rounds.values() for key in state)),
         "I4a: resume with frozen A equals a continuous run": check_llm.same(adapters["ffa"], adapters["ffa_resumed"]),
         "I4a: LoRA norms use the frozen A": len(norms["by_kind"]) == 7 and len(norms["by_layer"]) == 28,
         "I1: content-free margin for each client": all(math.isfinite(entry["margin"]) for entry in free.values()),
