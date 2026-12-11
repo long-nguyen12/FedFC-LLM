@@ -59,9 +59,11 @@ secrets*
 *.[pP][dD][fF]
 
 docs/
+test/
 
 *.md
 # Plans, run commands and session context stay local (user decision 2026-12-01)
 /reviews/
 /context_claude/
 *.md
+*.example

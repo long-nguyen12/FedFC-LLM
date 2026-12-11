@@ -6,15 +6,23 @@ from scenedetect import AdaptiveDetector, detect, open_video, save_images
 from tqdm import tqdm
 
 
-def keyframes(path, out):
-    scenes = detect(str(path), AdaptiveDetector(), start_in_scene=True)
-    names = save_images(scenes, open_video(str(path)), num_images=1, image_name_template="$SCENE_NUMBER",
-                        output_dir=str(out / path.stem))
+def _extract(path, out, backend):
+    scenes = detect(str(path), AdaptiveDetector(), start_in_scene=True, backend=backend)
+    names = save_images(scenes, open_video(str(path), backend=backend), num_images=1,
+                        image_name_template="$SCENE_NUMBER", output_dir=str(out / path.stem))
     return [
         {"start": round(start.seconds, 3), "end": round(end.seconds, 3),
          "images": [f"{path.stem}/{name}" for name in names[index]]}
         for index, (start, end) in enumerate(scenes)
     ]
+
+
+def keyframes(path, out):
+    try:
+        return _extract(path, out, "opencv")
+    except Exception as error:
+        tqdm.write(f"opencv failed on {path.name} ({type(error).__name__}), retrying with pyav")
+        return _extract(path, out, "pyav")
 
 
 def main():
