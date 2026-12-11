@@ -11,9 +11,9 @@ from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from perceptual_llm import permuted  # noqa: E402
-from src.federated.fedavg_lora import load_run, prompt_function, write_json  # noqa: E402
-from src.model.qwen_video import claim_loader, explain, judge  # noqa: E402
+from perceptual_llm import permuted 
+from src.federated.fedavg_lora import load_run, prompt_function, write_json 
+from src.model.qwen_video import claim_loader, explain, judge 
 
 SEED = 42
 GRAM = 8

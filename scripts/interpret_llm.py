@@ -12,11 +12,11 @@ from safetensors.torch import load_file
 from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.data.video_claims import VideoClaim  # noqa: E402
-from src.federated.fedavg_lora import (  # noqa: E402
+from src.data.video_claims import VideoClaim 
+from src.federated.fedavg_lora import ( 
     evaluate, load_lora, load_run, lora_inner, lora_scale, prompt_function, write_json,
 )
-from src.model.qwen_video import EMPTY_TRANSCRIPT, answer_logits, encode, read_video  # noqa: E402
+from src.model.qwen_video import EMPTY_TRANSCRIPT, answer_logits, encode, read_video 
 
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 MODALITIES = ("video", "transcript", "claim")

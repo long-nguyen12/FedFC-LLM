@@ -8,11 +8,11 @@ import torch
 from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.config import apply_overrides, load_config  # noqa: E402
-from src.federated.fedavg_lora import (  # noqa: E402
+from src.config import apply_overrides, load_config 
+from src.federated.fedavg_lora import ( 
     CLIENTS, evaluate, load_clients, load_evidence, local_epoch, prompt_function, seed_everything,
 )
-from src.model.qwen_video import (  # noqa: E402
+from src.model.qwen_video import ( 
     add_lora, answer_ids, answer_logits, claim_loader, claim_tokens, load_model, load_processor,
 )
 

@@ -16,8 +16,8 @@ from sklearn.preprocessing import StandardScaler
 from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.data.dedup import drop_test_duplicates, normalized  # noqa: E402
-from src.data.video_claims import load_true, load_veritas  # noqa: E402
+from src.data.dedup import drop_test_duplicates, normalized 
+from src.data.video_claims import load_true, load_veritas 
 
 FOLDS, SEED = 5, 42
 

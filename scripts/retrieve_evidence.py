@@ -13,9 +13,9 @@ import yaml
 from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.data.dedup import drop_test_duplicates  # noqa: E402
-from src.data.evidence_filter import clean_query, cutoff_date, filter_results, load_blocklist  # noqa: E402
-from src.data.video_claims import load_true, load_veritas  # noqa: E402
+from src.data.dedup import drop_test_duplicates 
+from src.data.evidence_filter import clean_query, cutoff_date, filter_results, load_blocklist 
+from src.data.video_claims import load_true, load_veritas 
 
 SERPER_URL = "https://google.serper.dev/search"
 SAVE_EVERY = 50

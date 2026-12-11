@@ -3,8 +3,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.config import apply_overrides, load_config  # noqa: E402
-from src.federated.fedavg_lora import resume, run  # noqa: E402
+from src.config import apply_overrides, load_config 
+from src.federated.fedavg_lora import resume, run 
 
 
 def main():
