@@ -1,9 +1,12 @@
+import functools
+import json
 import math
+from pathlib import Path
 
-import av
 import numpy as np
 import torch
 from peft import LoraConfig, get_peft_model
+from PIL import Image
 from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
 from transformers.models.qwen2_vl.image_processing_qwen2_vl import smart_resize
 from transformers.video_utils import VideoMetadata
@@ -22,7 +25,12 @@ QUESTIONS = {
 }
 EMPTY_TRANSCRIPT = "(none)"
 EXPLANATION_PREFIX = "\nExplanation:"
-MIN_FRAMES = 4
+TIME_BASE = 1000.0
+KEYFRAME_DIRS = {
+    "train_val_video": "true_train_val",
+    "test_video": "true_test",
+    "videos": "veritas",
+}
 LORA_TARGETS = r".*\.language_model\.layers\.\d+\.(self_attn\.[qkvo]_proj|mlp\.(gate|up|down)_proj)"
 
 
@@ -111,38 +119,52 @@ def judge(model, processor, answers, device, claim, text):
     return int(logit_yes > logit_no)
 
 
-def frame_count(total, rate, fps, max_frames):
-    cap = math.floor(min(max_frames, total) / 2) * 2
-    return math.floor(min(max(total / rate * fps, MIN_FRAMES), cap, total) / 2) * 2
+@functools.lru_cache(maxsize=8)
+def _scenes_index(root):
+    return json.loads((Path(root) / "scenes.json").read_text(encoding="utf-8"))
 
 
-def _plan(container, video):
-    stream = container.streams.video[0]
-    rate = float(stream.average_rate or stream.guessed_rate)
-    duration = float(stream.duration * stream.time_base) if stream.duration else container.duration / av.time_base
-    total = stream.frames or round(duration * rate)
-    return stream, rate, duration, total, frame_count(total, rate, video["fps"], video["max_frames"])
+def _keyframe_plan(path, video):
+    path = Path(path)
+    key = KEYFRAME_DIRS.get(path.parent.name)
+    if key is None or key not in video["keyframes"]:
+        raise ValueError(f"No keyframe directory configured for {path}")
+    root = Path(video["keyframes"][key])
+    scenes = _scenes_index(str(root)).get(path.name)
+    if scenes is None:
+        raise KeyError(f"Missing keyframes entry for {path.name} in {root / 'scenes.json'}")
+    valid = [
+        (0.5 * (float(scene["start"]) + float(scene["end"])), root / image)
+        for scene in scenes
+        for image in scene.get("images") or ()
+        if (root / image).is_file()
+    ]
+    if not valid:
+        raise FileNotFoundError(f"No extracted keyframe images found for {path.name} in {root}")
+    cap = max(2, math.floor(video["max_frames"] / 2) * 2)
+    if len(valid) > cap:
+        picked = [valid[int(index * len(valid) / cap)] for index in range(cap)]
+    else:
+        picked = list(valid)
+        if len(picked) % 2:
+            picked.append(picked[-1])
+    duration = max((float(scene["end"]) for scene in scenes), default=0.0)
+    if duration <= 0.0:
+        duration = max(picked[-1][0], len(picked) / 2.0)
+    return picked, duration
 
 
 def read_video(path, video):
-    with av.open(str(path)) as container:
-        stream, rate, duration, total, count = _plan(container, video)
-        stream.thread_type = "AUTO"
-        indices = [int(i * total / count) for i in range(count)]
-        frames, start = [], None
-        for frame in container.decode(stream):
-            start = frame.time if start is None else start
-            image = None
-            while len(frames) < count and frame.time - start >= (indices[len(frames)] - 0.5) / rate:
-                if image is None:
-                    image = np.rot90(frame.to_ndarray(format="rgb24"), round(frame.rotation / 90))
-                frames.append(image)
-            if len(frames) == count:
-                break
-    frames += frames[-1:] * (count - len(frames))
+    picked, duration = _keyframe_plan(path, video)
+    frames = []
+    for _, image_path in picked:
+        with Image.open(image_path) as image:
+            frames.append(np.asarray(image.convert("RGB")))
     array = np.stack(frames)
+    total = max(round(duration * TIME_BASE), 1)
+    indices = [min(round(timestamp * TIME_BASE), total - 1) for timestamp, _ in picked]
     metadata = VideoMetadata(
-        total_num_frames=total, fps=rate, height=array.shape[1], width=array.shape[2], duration=duration,
+        total_num_frames=total, fps=TIME_BASE, height=array.shape[1], width=array.shape[2], duration=duration,
         frames_indices=indices,
     )
     return array, metadata
@@ -158,13 +180,36 @@ def chat(processor, videos, text, system=None):
     return processor.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
 
 
-def prompt(processor, record, question=QUESTION):
-    text = f"Transcript: {record.transcript or EMPTY_TRANSCRIPT}\nClaim: {record.claim}\n{question}"
-    return chat(processor, len(record.videos), text, SYSTEM_PROMPT)
+def format_evidence(processor, items, max_items, max_tokens):
+    lines = []
+    for index, item in enumerate((items or [])[:max_items], 1):
+        prefix = f"[{item['date']}] " if item.get("date") else ""
+        title = (item.get("title") or "").strip()
+        snippet = (item.get("snippet") or "").strip()
+        body = f"{title} — {snippet}" if title and snippet else title or snippet
+        if body:
+            lines.append(f"{index}. {prefix}{body}")
+    if not lines:
+        return EMPTY_TRANSCRIPT
+    text = "\n".join(lines)
+    if max_tokens:
+        ids = processor.tokenizer.encode(text, add_special_tokens=False)
+        if len(ids) > max_tokens:
+            text = processor.tokenizer.decode(ids[:max_tokens], skip_special_tokens=True).strip()
+    return text or EMPTY_TRANSCRIPT
 
 
-def client_prompt(processor, record):
-    return prompt(processor, record, QUESTIONS[record.record_id.split(":")[0]])
+def prompt(processor, record, question=QUESTION, evidence=None):
+    parts = [f"Transcript: {record.transcript or EMPTY_TRANSCRIPT}"]
+    if evidence is not None:
+        parts.append(f"Web Evidence:\n{evidence or EMPTY_TRANSCRIPT}")
+    parts.append(f"Claim: {record.claim}")
+    parts.append(question)
+    return chat(processor, len(record.videos), "\n".join(parts), SYSTEM_PROMPT)
+
+
+def client_prompt(processor, record, evidence=None):
+    return prompt(processor, record, QUESTIONS[record.record_id.split(":")[0]], evidence)
 
 
 def encode(processor, text, frames, metadata, video):
@@ -176,16 +221,16 @@ def encode(processor, text, frames, metadata, video):
     )
 
 
-def claim_tokens(processor, record, video):
-    count = len(processor.tokenizer.encode(prompt(processor, record), add_special_tokens=False))
+def claim_tokens(processor, record, video, text=prompt):
+    count = len(processor.tokenizer.encode(text(processor, record), add_special_tokens=False))
     for path in record.videos:
-        with av.open(str(path)) as container:
-            stream, _, _, _, frames = _plan(container, video)
-            height, width = stream.codec_context.height, stream.codec_context.width
+        picked, _ = _keyframe_plan(path, video)
+        with Image.open(picked[0][1]) as image:
+            width, height = image.size
         height, width = smart_resize(
             height, width, factor=28, min_pixels=video["min_pixels"], max_pixels=video["max_pixels"]
         )
-        count += frames // 2 * (height // 28) * (width // 28) - 1
+        count += len(picked) // 2 * (height // 28) * (width // 28) - 1
     return count
 
 

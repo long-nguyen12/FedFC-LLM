@@ -16,7 +16,7 @@ from src.data.video_claims import VideoClaim  # noqa: E402
 from src.federated.fedavg_lora import (  # noqa: E402
     evaluate, load_lora, load_run, lora_inner, lora_scale, prompt_function, write_json,
 )
-from src.model.qwen_video import answer_logits, encode, read_video  # noqa: E402
+from src.model.qwen_video import EMPTY_TRANSCRIPT, answer_logits, encode, read_video  # noqa: E402
 
 SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 MODALITIES = ("video", "transcript", "claim")
@@ -44,7 +44,7 @@ def check(run, split):
     result = {}
     for name in run.names:
         _, fresh = evaluate(run.model, run.processor, run.splits[name][split], run.cfg, run.answers, run.device,
-                            f"check | {name}")
+                            f"check | {name}", run.evidence)
         saved = {score["record_id"]: (score["logit_no"], score["logit_yes"]) for score in stored[name]}
         mismatched = [score["record_id"] for score in fresh
                       if (score["logit_no"], score["logit_yes"]) != saved[score["record_id"]]]
@@ -57,21 +57,26 @@ def margin(run, inputs):
     return logit_yes - logit_no
 
 
-def encoded(run, record, frames, metadata):
-    inputs = encode(run.processor, prompt_function(run.cfg)(run.processor, record), frames, metadata, run.cfg["video"])
+def encoded(run, record, frames, metadata, evidence=None):
+    inputs = encode(run.processor, prompt_function(run.cfg, evidence)(run.processor, record), frames, metadata,
+                    run.cfg["video"])
     return {key: value.to(run.device) for key, value in inputs.items()}
 
 
 @torch.inference_mode()
 def content_free(run, split):
-    return {name: {"margin": margin(run, encoded(run, VideoClaim(f"{name}:content-free", "N/A", 0, ""), [], []))}
-            for name in run.names}
+    result = {}
+    for name in run.names:
+        claim = VideoClaim(f"{name}:content-free", "N/A", 0, "")
+        evidence = {claim.record_id: ""} if run.evidence is not None else None
+        result[name] = {"margin": margin(run, encoded(run, claim, [], [], evidence))}
+    return result
 
 
 def occlude(run, record):
     pairs = [read_video(path, run.cfg["video"]) for path in record.videos]
     frames, metadata = [frame for frame, _ in pairs], [meta for _, meta in pairs]
-    inputs = encoded(run, record, frames, metadata)
+    inputs = encoded(run, record, frames, metadata, run.evidence)
     full = margin(run, inputs)
     units, offset = [], 0
     grid = inputs["video_grid_thw"].tolist() if frames else []
@@ -88,22 +93,27 @@ def occlude(run, record):
     for index, sentence in enumerate(parts):
         variant = replace(record, transcript=" ".join(parts[:index] + parts[index + 1:]))
         units.append({"kind": "transcript", "index": index, "text": sentence,
-                      "effect": full - margin(run, encoded(run, variant, frames, metadata))})
+                      "effect": full - margin(run, encoded(run, variant, frames, metadata, run.evidence))})
+    if run.evidence is not None and run.evidence[record.record_id] != EMPTY_TRANSCRIPT:
+        units.append({"kind": "evidence", "index": 0, "text": run.evidence[record.record_id],
+                      "effect": full - margin(run, encoded(run, record, frames, metadata, {record.record_id: ""}))})
     words = record.claim.split()
     for index, word in enumerate(words):
         variant = replace(record, claim=" ".join(words[:index] + words[index + 1:]))
         units.append({"kind": "claim", "index": index, "text": word,
-                      "effect": full - margin(run, encoded(run, variant, frames, metadata))})
+                      "effect": full - margin(run, encoded(run, variant, frames, metadata, run.evidence))})
     return {"record_id": record.record_id, "label": record.label, "margin": full, "units": units}
 
 
 def occlusion_summary(claims):
-    shares = {kind: [] for kind in MODALITIES}
-    peaks = {kind: [] for kind in MODALITIES}
-    by_label = {label: {kind: [] for kind in MODALITIES} for label in (0, 1)}
+    has_evidence = any(unit["kind"] == "evidence" for claim in claims for unit in claim["units"])
+    modalities = (*MODALITIES, "evidence") if has_evidence else MODALITIES
+    shares = {kind: [] for kind in modalities}
+    peaks = {kind: [] for kind in modalities}
+    by_label = {label: {kind: [] for kind in modalities} for label in (0, 1)}
     for claim in claims:
         total = sum(abs(unit["effect"]) for unit in claim["units"])
-        for kind in MODALITIES:
+        for kind in modalities:
             effects = [abs(unit["effect"]) for unit in claim["units"] if unit["kind"] == kind]
             if effects:
                 peaks[kind].append(max(effects))
@@ -133,10 +143,15 @@ def ablation(run, split):
     result = {}
     for name in run.names:
         records = run.splits[name][split]
+        empty_evidence = {record.record_id: "" for record in records} if run.evidence is not None else None
         entry = {"full": {"macro_f1": reference[name]["macro_f1"], "accuracy": reference[name]["accuracy"]}}
-        for variant, fields in ABLATIONS.items():
+        variants = list(ABLATIONS.items())
+        if run.evidence is not None:
+            variants += [("no_evidence", {}), ("claim_and_evidence", {"videos": (), "transcript": ""})]
+        for variant, fields in variants:
+            ev = empty_evidence if variant in ("claim_only", "no_evidence") else run.evidence
             report, _ = evaluate(run.model, run.processor, [replace(record, **fields) for record in records],
-                                 run.cfg, run.answers, run.device, f"{variant} | {name}")
+                                 run.cfg, run.answers, run.device, f"{variant} | {name}", ev)
             entry[variant] = {"macro_f1": report["macro_f1"], "accuracy": report["accuracy"],
                               "per_class_f1": report["per_class_f1"]}
         result[name] = entry
@@ -187,7 +202,7 @@ def lora(run, split):
         ablated[group] = {}
         for name in run.names:
             report, scores = evaluate(run.model, run.processor, run.splits[name][split], run.cfg, run.answers,
-                                      run.device, f"LoRA off: {group} | {name}")
+                                      run.device, f"LoRA off: {group} | {name}", run.evidence)
             ablated[group][name] = {"macro_f1": report["macro_f1"],
                                     "drop": reference[name]["macro_f1"] - report["macro_f1"]}
             if group == "all":

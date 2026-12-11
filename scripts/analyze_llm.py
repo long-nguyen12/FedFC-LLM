@@ -158,7 +158,7 @@ ANALYSES = {"groups": groups, "faithfulness": faithfulness, "calibrate": calibra
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Laptop analyses of copied run outputs (IN3, EG4, I1, I2)")
+    parser = argparse.ArgumentParser(description="Post-hoc JSON analyses of finished run outputs (IN3, EG4, I1, I2)")
     parser.add_argument("analysis", choices=list(ANALYSES))
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--split", choices=("dev", "test"), default="dev")

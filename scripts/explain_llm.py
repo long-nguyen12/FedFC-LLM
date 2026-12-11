@@ -78,7 +78,7 @@ def train_grams(cfg):
 
 def generate(run, records, predicted, desc):
     loader = claim_loader(run.processor, records, run.cfg["video"], run.cfg["data"]["num_workers"],
-                          prompt_function(run.cfg))
+                          prompt_function(run.cfg, run.evidence))
     texts = []
     for record, (inputs, _) in zip(records, tqdm(loader, desc=desc), strict=True):
         inputs = {key: value.to(run.device) for key, value in inputs.items()}

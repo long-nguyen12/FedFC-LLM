@@ -19,8 +19,8 @@ from src.config import load_config
 from src.data.dedup import drop_test_duplicates
 from src.data.video_claims import load_true, load_veritas
 from src.model.qwen_video import (
-    add_lora, answer_ids, answer_logits, claim_loader, client_prompt, explanation_loss, explanation_tail, load_model,
-    load_processor, prompt,
+    add_lora, answer_ids, answer_logits, claim_loader, client_prompt, explanation_loss, explanation_tail,
+    format_evidence, load_model, load_processor, prompt,
 )
 
 CLIENTS = ("true", "veritas")
@@ -103,8 +103,33 @@ def option(cfg, section, key, default):
     return cfg.get(section, {}).get(key, default)
 
 
-def prompt_function(cfg):
-    return client_prompt if option(cfg, "prompt", "per_client", False) else prompt
+def prompt_function(cfg, evidence=None):
+    base = client_prompt if option(cfg, "prompt", "per_client", False) else prompt
+    if evidence is None:
+        return base
+
+    def render(processor, record):
+        return base(processor, record, evidence[record.record_id])
+
+    return render
+
+
+def load_evidence(cfg, names, processor):
+    if not option(cfg, "evidence", "enabled", False):
+        return None
+    spec = cfg["evidence"]
+    max_items = spec.get("max_items", 3)
+    max_tokens = spec.get("max_tokens", 300)
+    formatted = {}
+    for name in names:
+        path = spec.get(f"{name}_path")
+        if path is None:
+            raise ValueError(f"evidence.enabled requires evidence.{name}_path")
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        for record_id, entry in data.items():
+            items = entry["results"] if isinstance(entry, dict) else entry
+            formatted[record_id] = format_evidence(processor, items, max_items, max_tokens)
+    return formatted
 
 
 def lora_scale(cfg):
@@ -142,7 +167,7 @@ def fedavg(states, sizes):
             for name in states[0]}
 
 
-def local_epoch(model, processor, records, cfg, key, answers, device, desc, tails=None, bias=None):
+def local_epoch(model, processor, records, cfg, key, answers, device, desc, tails=None, bias=None, evidence=None):
     rng = random.Random(key)
     order = list(range(len(records)))
     rng.shuffle(order)
@@ -154,7 +179,7 @@ def local_epoch(model, processor, records, cfg, key, answers, device, desc, tail
     mu = option(cfg, "fl", "prox_mu", 0.0) if option(cfg, "fl", "algorithm", "fedavg") == "fedprox" else 0.0
     anchor = [param.detach().clone() for param in params] if mu else None
     ordered = [records[i] for i in order]
-    loader = claim_loader(processor, ordered, cfg["video"], cfg["data"]["num_workers"], prompt_function(cfg))
+    loader = claim_loader(processor, ordered, cfg["video"], cfg["data"]["num_workers"], prompt_function(cfg, evidence))
     model.train()
     losses, explained, tokens, start = [], [], 0, time.perf_counter()
     for index, (record, (inputs, label)) in enumerate(zip(ordered, tqdm(loader, desc=desc), strict=True)):
@@ -229,9 +254,9 @@ def update_conflict(start, states, names, scale, weights):
 
 
 @torch.inference_mode()
-def evaluate(model, processor, records, cfg, answers, device, desc):
+def evaluate(model, processor, records, cfg, answers, device, desc, evidence=None):
     model.eval()
-    loader = claim_loader(processor, records, cfg["video"], cfg["data"]["num_workers"], prompt_function(cfg))
+    loader = claim_loader(processor, records, cfg["video"], cfg["data"]["num_workers"], prompt_function(cfg, evidence))
     scores = []
     for record, (inputs, label) in zip(records, tqdm(loader, desc=desc), strict=True):
         inputs = {key: value.to(device) for key, value in inputs.items()}
@@ -270,10 +295,10 @@ def _history_row(step, dev, stats, start, device):
     }
 
 
-def _finish(model, processor, splits, cfg, answers, device, folder, best):
+def _finish(model, processor, splits, cfg, answers, device, folder, best, evidence=None):
     combined = {}
     for split in ("dev", "test"):
-        results = {name: evaluate(model, processor, data[split], cfg, answers, device, f"{split} | {name}")
+        results = {name: evaluate(model, processor, data[split], cfg, answers, device, f"{split} | {name}", evidence)
                    for name, data in splits.items()}
         reports = {name: result[0] for name, result in results.items()}
         combined[split] = {
@@ -323,9 +348,10 @@ def _execute(cfg, folder, history):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     processor = load_processor(cfg["model"])
     answers = answer_ids(processor)
+    evidence = load_evidence(cfg, names, processor)
     model = load_model(cfg["model"], device)
     if cfg["kind"] == "zero_shot":
-        return _finish(model, processor, splits, cfg, answers, device, folder, None)
+        return _finish(model, processor, splits, cfg, answers, device, folder, None, evidence)
     tails = _explanation_tails(cfg, processor)
     bias = _bias(cfg)
     train = {name: splits[name]["train"] for name in names}
@@ -355,7 +381,7 @@ def _execute(cfg, folder, history):
             load_lora(model, state)
             key = f"{cfg['seed']}:{name}:{step}"
             desc = f"Train | Round {step}/{rounds} | {name}"
-            stats[name] = local_epoch(model, processor, records, cfg, key, answers, device, desc, tails, bias)
+            stats[name] = local_epoch(model, processor, records, cfg, key, answers, device, desc, tails, bias, evidence)
             states.append(lora_state(model))
         conflict = {}
         if option(cfg, "interpretability", "update_conflict", False) and len(states) == 2:
@@ -364,14 +390,14 @@ def _execute(cfg, folder, history):
         state = fedavg(states, weights)
         load_lora(model, state)
         dev = {name: evaluate(model, processor, splits[name]["dev"], cfg, answers, device,
-                              f"Val | Round {step}/{rounds} | {name}")[0] for name in names}
+                              f"Val | Round {step}/{rounds} | {name}", evidence)[0] for name in names}
         save_file(state, adapters / f"round_{step:02d}.safetensors")
         history.append({**_history_row(step, dev, stats, start, device), **conflict})
         write_json(folder / "history.json.tmp", history)
         (folder / "history.json.tmp").replace(folder / "history.json")
     best, _ = _selection(history)
     load_lora(model, load_file(adapters / f"round_{best['round']:02d}.safetensors"))
-    return _finish(model, processor, splits, cfg, answers, device, folder, best)
+    return _finish(model, processor, splits, cfg, answers, device, folder, best, evidence)
 
 
 def run(config):
@@ -397,6 +423,10 @@ def run(config):
         raise ValueError("fl.algorithm must be fedavg or fedprox, and fl.weighting sample or uniform")
     if algorithm == "fedprox" and config["kind"] != "federated":
         raise ValueError("fl.algorithm fedprox only applies to kind=federated")
+    if option(config, "evidence", "enabled", False):
+        for name in client_names(config):
+            if option(config, "evidence", f"{name}_path", None) is None:
+                raise ValueError(f"evidence.enabled requires evidence.{name}_path")
     config = {**config, "run_id": run_id}
     folder = Path(config["output_root"]) / run_id
     folder.mkdir(parents=True, exist_ok=False)
@@ -421,6 +451,7 @@ def load_run(folder):
     splits = load_clients(cfg, names)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     processor = load_processor(cfg["model"])
+    evidence = load_evidence(cfg, names, processor)
     model = load_model(cfg["model"], device)
     if selected is not None:
         model = add_lora(model, cfg["lora"], False)
@@ -429,4 +460,4 @@ def load_run(folder):
         load_lora(model, load_file(folder / "adapters" / f"round_{selected:02d}.safetensors"))
     model.eval()
     return SimpleNamespace(folder=folder, cfg=cfg, selected=selected, names=names, splits=splits, device=device,
-                           processor=processor, answers=answer_ids(processor), model=model)
+                           processor=processor, answers=answer_ids(processor), model=model, evidence=evidence)

@@ -9,7 +9,9 @@ from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.config import apply_overrides, load_config  # noqa: E402
-from src.federated.fedavg_lora import CLIENTS, evaluate, load_clients, local_epoch, seed_everything  # noqa: E402
+from src.federated.fedavg_lora import (  # noqa: E402
+    CLIENTS, evaluate, load_clients, load_evidence, local_epoch, prompt_function, seed_everything,
+)
 from src.model.qwen_video import (  # noqa: E402
     add_lora, answer_ids, answer_logits, claim_loader, claim_tokens, load_model, load_processor,
 )
@@ -28,10 +30,12 @@ def main():
     device = torch.device("cuda")
     processor = load_processor(cfg["model"])
     answers = answer_ids(processor)
+    evidence = load_evidence(cfg, CLIENTS, processor)
+    text = prompt_function(cfg, evidence)
     longest = {}
     for name in CLIENTS:
         records = [record for split in splits[name].values() for record in split]
-        counts = [claim_tokens(processor, record, cfg["video"])
+        counts = [claim_tokens(processor, record, cfg["video"], text)
                   for record in tqdm(records, desc=f"count tokens | {name}")]
         index = max(range(len(records)), key=counts.__getitem__)
         longest[name] = {"record": records[index], "tokens": counts[index]}
@@ -41,7 +45,7 @@ def main():
     for name, entry in longest.items():
         torch.cuda.reset_peak_memory_stats()
         start = time.perf_counter()
-        inputs, label = next(iter(claim_loader(processor, [entry["record"]], cfg["video"], 0)))
+        inputs, label = next(iter(claim_loader(processor, [entry["record"]], cfg["video"], 0, text)))
         inputs = {key: value.to(device) for key, value in inputs.items()}
         target = torch.tensor([label], device=device)
         torch.nn.functional.cross_entropy(answer_logits(model, inputs, answers), target).backward()
@@ -57,13 +61,15 @@ def main():
         }
     records = splits["true"]["train"][:THROUGHPUT_CLAIMS]
     start = time.perf_counter()
-    for _ in tqdm(claim_loader(processor, records, cfg["video"], cfg["data"]["num_workers"]), desc="Loader | profile"):
+    for _ in tqdm(claim_loader(processor, records, cfg["video"], cfg["data"]["num_workers"], text),
+                  desc="Loader | profile"):
         pass
     loader_seconds = time.perf_counter() - start
     torch.cuda.reset_peak_memory_stats()
-    stats = local_epoch(model, processor, records, cfg, "profile", answers, device, "Train | profile")
+    stats = local_epoch(model, processor, records, cfg, "profile", answers, device, "Train | profile",
+                        evidence=evidence)
     start = time.perf_counter()
-    evaluate(model, processor, records, cfg, answers, device, "Eval | profile")
+    evaluate(model, processor, records, cfg, answers, device, "Eval | profile", evidence=evidence)
     eval_seconds = time.perf_counter() - start
     report["throughput"] = {
         "claims": len(records),
