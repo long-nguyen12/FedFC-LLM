@@ -246,7 +246,15 @@ def chat(processor, videos, text, system=None):
 def format_evidence(processor, items, max_items, max_tokens):
     lines = []
     for index, item in enumerate((items or [])[:max_items], 1):
-        prefix = f"[{item['date']}] " if item.get("date") else ""
+        meta = " | ".join(
+            part
+            for part in (
+                (item.get("domain") or "").strip(),
+                (item.get("date") or "").strip(),
+            )
+            if part
+        )
+        prefix = f"[{meta}] " if meta else ""
         title = (item.get("title") or "").strip()
         snippet = (item.get("snippet") or "").strip()
         body = f"{title} — {snippet}" if title and snippet else title or snippet

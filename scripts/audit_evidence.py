@@ -3,7 +3,7 @@ import json
 import math
 import random
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -39,6 +39,13 @@ def probe_scores(records, evidence):
         return None
     groups = [normalized(record.claim) for record in records]
     texts = [render_items(evidence[record.record_id]["results"]) for record in records]
+    domains = [
+        " ".join(
+            f"{item.get('domain', '')} tier_{item.get('source_tier', 'standard')}"
+            for item in (evidence[record.record_id]["results"] or [])
+        )
+        for record in records
+    ]
     struct = np.array([
         [
             float(not evidence[record.record_id]["results"]),
@@ -50,6 +57,7 @@ def probe_scores(records, evidence):
     folds = list(StratifiedGroupKFold(FOLDS, shuffle=True, random_state=SEED).split(records, labels, groups))
     text_pred = np.zeros(len(records), dtype=int)
     struct_pred = np.zeros(len(records), dtype=int)
+    domain_pred = np.zeros(len(records), dtype=int)
     for fit, held in tqdm(folds, total=FOLDS, desc="audit probe"):
         vec = TfidfVectorizer(analyzer="char", ngram_range=(2, 5), sublinear_tf=True, min_df=2)
         train_x = vec.fit_transform([texts[i] for i in fit])
@@ -57,6 +65,12 @@ def probe_scores(records, evidence):
         if train_x.shape[1] > 0:
             clf = LogisticRegression(class_weight="balanced", max_iter=2000).fit(train_x, labels[fit])
             text_pred[held] = clf.predict(held_x)
+        dvec = TfidfVectorizer(token_pattern=r"(?u)\S+", min_df=2)
+        train_d = dvec.fit_transform([domains[i] for i in fit])
+        held_d = dvec.transform([domains[i] for i in held])
+        if train_d.shape[1] > 0:
+            dclf = LogisticRegression(class_weight="balanced", max_iter=2000).fit(train_d, labels[fit])
+            domain_pred[held] = dclf.predict(held_d)
         scaler = StandardScaler()
         s_fit = scaler.fit_transform(struct[fit])
         s_held = scaler.transform(struct[held])
@@ -65,6 +79,46 @@ def probe_scores(records, evidence):
     return {
         "evidence_text_oof_macro_f1": float(f1_score(labels, text_pred, average="macro")),
         "evidence_structure_oof_macro_f1": float(f1_score(labels, struct_pred, average="macro")),
+        "source_domain_oof_macro_f1": float(f1_score(labels, domain_pred, average="macro")),
+    }
+
+
+def source_quality(records, evidence):
+    tier_counts = Counter()
+    domain_counts = Counter()
+    rel_scores, cred_scores = [], []
+    high_by_label = {}
+    for label in (0, 1):
+        items = [
+            item
+            for record in records
+            if record.label == label
+            for item in (evidence[record.record_id]["results"] or [])
+        ]
+        high_by_label[str(label)] = (
+            sum(item.get("source_tier") == "high" for item in items) / len(items) if items else None
+        )
+    for record in records:
+        for item in evidence[record.record_id]["results"] or []:
+            tier_counts[item.get("source_tier", "standard")] += 1
+            if item.get("domain"):
+                domain_counts[item["domain"]] += 1
+            if "event_relevance" in item:
+                rel_scores.append(float(item["event_relevance"]))
+            if "source_credibility" in item:
+                cred_scores.append(float(item["source_credibility"]))
+    total_items = sum(tier_counts.values())
+    return {
+        "total_kept_items": total_items,
+        "tier_counts": {tier: tier_counts.get(tier, 0) for tier in ("high", "standard", "low")},
+        "tier_shares": {
+            tier: tier_counts.get(tier, 0) / total_items if total_items else 0.0
+            for tier in ("high", "standard", "low")
+        },
+        "high_tier_share_by_label": high_by_label,
+        "mean_event_relevance": sum(rel_scores) / len(rel_scores) if rel_scores else None,
+        "mean_source_credibility": sum(cred_scores) / len(cred_scores) if cred_scores else None,
+        "top_domains": domain_counts.most_common(15),
     }
 
 
@@ -122,6 +176,7 @@ def audit_client(name, splits, evidence, sample_count):
                 "leakage_at_most_0.02": leaked / len(covered_records) <= 0.02,
             },
             "probes": probe_scores(covered_records, evidence),
+            "source_quality": source_quality(covered_records, evidence),
         }
         rng = random.Random(f"ws2:{SEED}:{name}")
         picks = rng.sample(covered_records, min(sample_count, len(covered_records)))
