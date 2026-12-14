@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -50,10 +51,92 @@ def read_env_file(env_path=Path(".env")):
     if not env_path.exists():
         return values
     for line in env_path.read_text(encoding="utf-8").splitlines():
-        key, sep, value = line.partition("=")
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        key, sep, value = stripped.partition("=")
         if sep and key.strip() and value.strip():
             values[key.strip()] = value.strip().strip('"').strip("'")
     return values
+
+
+def _split_keys(raw_value):
+    return [part.strip().strip('"').strip("'") for part in re.split(r"[,\s;]+", raw_value or "") if part.strip()]
+
+
+def load_serper_keys(env_path=Path(".env")):
+    keys = []
+    for name in ("SERPER_API_KEYS", "SERPER_API_KEY"):
+        keys.extend(_split_keys(os.environ.get(name, "")))
+    numbered_env = sorted(
+        (int(key.rsplit("_", 1)[1]), value)
+        for key, value in os.environ.items()
+        if re.fullmatch(r"SERPER_API_KEY_\d+", key)
+    )
+    for _, value in numbered_env:
+        keys.extend(_split_keys(value))
+    if env_path.exists():
+        numbered_file = []
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            key, sep, value = stripped.partition("=")
+            if not sep:
+                continue
+            name, val = key.strip(), value.strip()
+            if not val:
+                continue
+            if name in ("SERPER_API_KEYS", "SERPER_API_KEY"):
+                keys.extend(_split_keys(val))
+            elif re.fullmatch(r"SERPER_API_KEY_\d+", name):
+                numbered_file.append((int(name.rsplit("_", 1)[1]), val))
+        for _, val in sorted(numbered_file):
+            keys.extend(_split_keys(val))
+    seen, unique = set(), []
+    for key in keys:
+        if key and key not in seen:
+            seen.add(key)
+            unique.append(key)
+    return unique
+
+
+class SerperKeyPool:
+    def __init__(self, keys):
+        self._keys = list(keys)
+        self._exhausted = set()
+        self._cursor = 0
+        self._lock = threading.Lock()
+
+    def __len__(self):
+        return len(self._keys)
+
+    def acquire(self):
+        with self._lock:
+            for offset in range(len(self._keys)):
+                idx = (self._cursor + offset) % len(self._keys)
+                if idx not in self._exhausted:
+                    self._cursor = idx
+                    return idx, self._keys[idx]
+        raise SystemExit(f"All {len(self._keys)} Serper API key(s) exhausted; progress has been checkpointed.")
+
+    def rotate(self, idx):
+        with self._lock:
+            if len(self._keys) - len(self._exhausted) > 1 and self._cursor == idx:
+                self._cursor = (idx + 1) % len(self._keys)
+
+    def mark_exhausted(self, idx, reason):
+        with self._lock:
+            if idx not in self._exhausted:
+                self._exhausted.add(idx)
+                remaining = len(self._keys) - len(self._exhausted)
+                tqdm.write(f"Serper key #{idx + 1}/{len(self._keys)} unavailable ({reason}); {remaining} key(s) left")
+                if remaining > 0:
+                    for offset in range(1, len(self._keys) + 1):
+                        nxt = (idx + offset) % len(self._keys)
+                        if nxt not in self._exhausted:
+                            self._cursor = nxt
+                            break
 
 
 def env_value(name, env_file):
@@ -63,26 +146,35 @@ def env_value(name, env_file):
     return env_file.get(name)
 
 
-def serper_search(query, api_key, num=10, cutoff=None):
+def serper_search(query, key_pool, num=10, cutoff=None):
     full_query = f"{query} before:{cutoff}" if cutoff else query
-    payload = {"q": full_query, "num": num}
-    body = json.dumps(payload).encode("utf-8")
-    headers = {"X-API-KEY": api_key, "Content-Type": "application/json"}
-    for attempt in range(MAX_RETRIES):
+    body = json.dumps({"q": full_query, "num": num}).encode("utf-8")
+    transient = 0
+    while True:
+        idx, api_key = key_pool.acquire()
+        headers = {"X-API-KEY": api_key, "Content-Type": "application/json"}
         request = urllib.request.Request(SERPER_URL, data=body, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", errors="replace").strip()
-            if error.code in (400, 401, 403) or attempt + 1 == MAX_RETRIES:
+            if error.code in (401, 402, 403) or (error.code == 400 and "credit" in detail.lower()):
+                key_pool.mark_exhausted(idx, f"HTTP {error.code}")
+                continue
+            if error.code == 400:
                 raise SystemExit(f"Serper HTTP {error.code}: {detail}")
-            time.sleep(2 ** attempt)
+            transient += 1
+            if error.code == 429:
+                key_pool.rotate(idx)
+            if transient >= MAX_RETRIES:
+                raise SystemExit(f"Serper HTTP {error.code}: {detail}")
+            time.sleep(2 ** (transient - 1))
         except (urllib.error.URLError, TimeoutError):
-            if attempt + 1 == MAX_RETRIES:
+            transient += 1
+            if transient >= MAX_RETRIES:
                 raise
-            time.sleep(2 ** attempt)
-    return {}
+            time.sleep(2 ** (transient - 1))
 
 
 def chat_endpoint(base_url):
@@ -253,10 +345,10 @@ def save_json(path, payload):
     temporary.replace(path)
 
 
-def fetch_one(record, cutoffs, api_key, num):
+def fetch_one(record, cutoffs, key_pool, num):
     query = clean_query(record.claim)
     cutoff = cutoffs.get(record.record_id) if cutoffs else None
-    response = serper_search(query, api_key, num=num, cutoff=cutoff) if query else {}
+    response = serper_search(query, key_pool, num=num, cutoff=cutoff) if query else {}
     organic = [
         {
             "link": item.get("link") or "",
@@ -269,24 +361,36 @@ def fetch_one(record, cutoffs, api_key, num):
     return record.record_id, {"query": query, "cutoff": cutoff, "organic": organic}
 
 
-def run_client(name, records, cutoffs, raw_path, rerank_path, out_path, blocked_domains, exact_urls, api_key,
+def run_client(name, records, cutoffs, raw_path, rerank_path, out_path, blocked_domains, exact_urls, key_pool,
                num, max_items, refilter_only, workers, rerank_url, rerank_model, rerank_api_key,
                rerank_workers, rerank_timeout, min_relevance, min_credibility, drop_low_tier, no_rerank):
     raw = json.loads(raw_path.read_text(encoding="utf-8")) if raw_path.exists() else {}
     if not refilter_only:
         todo = [record for record in records if record.record_id not in raw]
         if todo:
-            if not api_key:
+            if not key_pool or not len(key_pool):
                 raise SystemExit("SERPER_API_KEY not found in environment or .env")
-            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = [pool.submit(fetch_one, record, cutoffs, api_key, num) for record in todo]
+            dirty = False
+            pool = concurrent.futures.ThreadPoolExecutor(max_workers=workers)
+            try:
+                futures = [pool.submit(fetch_one, record, cutoffs, key_pool, num) for record in todo]
                 for index, future in enumerate(
                     tqdm(concurrent.futures.as_completed(futures), total=len(todo), desc=f"search | {name}"), 1
                 ):
                     record_id, entry = future.result()
                     raw[record_id] = entry
+                    dirty = True
                     if index % SAVE_EVERY == 0 or index == len(todo):
                         save_json(raw_path, raw)
+                        dirty = False
+            except BaseException:
+                pool.shutdown(wait=False, cancel_futures=True)
+                raise
+            else:
+                pool.shutdown(wait=True)
+            finally:
+                if dirty:
+                    save_json(raw_path, raw)
         elif not raw_path.exists():
             save_json(raw_path, raw)
     rerank = json.loads(rerank_path.read_text(encoding="utf-8")) if rerank_path.exists() else {}
@@ -375,7 +479,7 @@ def main():
     env_file = read_env_file()
     data = yaml.safe_load(args.config.read_text(encoding="utf-8"))["data"]
     blocked_domains, exact_urls = load_blocklist(data["true_root"], data["veritas_root"])
-    api_key = None if args.refilter_only else env_value("SERPER_API_KEY", env_file)
+    key_pool = SerperKeyPool([] if args.refilter_only else load_serper_keys())
     rerank_url = None if args.no_rerank else (args.rerank_url or env_value("RERANK_API_URL", env_file))
     rerank_api_key = env_value("RERANK_API_KEY", env_file)
     rerank_model = (
@@ -391,7 +495,7 @@ def main():
     if data.get("drop_test_duplicates", False):
         splits = {name: drop_test_duplicates(value) for name, value in splits.items()}
     cutoffs = {"true": None, "veritas": veritas_cutoffs(data["veritas_root"]) if "veritas" in args.clients else None}
-    summary = {"rerank_url": rerank_url, "rerank_model": rerank_model}
+    summary = {"serper_keys_loaded": len(key_pool), "rerank_url": rerank_url, "rerank_model": rerank_model}
     for name in args.clients:
         records = [record for split in args.splits for record in splits[name][split]]
         summary[name] = run_client(
@@ -399,7 +503,7 @@ def main():
             args.out_dir / f"evidence_{name}_raw.json",
             args.out_dir / f"evidence_{name}_rerank.json",
             args.out_dir / f"evidence_{name}.json",
-            blocked_domains, exact_urls, api_key, args.num, args.max_items, args.refilter_only, args.workers,
+            blocked_domains, exact_urls, key_pool, args.num, args.max_items, args.refilter_only, args.workers,
             rerank_url, rerank_model, rerank_api_key, args.rerank_workers, args.rerank_timeout,
             args.min_relevance, args.min_credibility, args.drop_low_tier, args.no_rerank,
         )
